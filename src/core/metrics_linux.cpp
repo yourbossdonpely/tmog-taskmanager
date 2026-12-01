@@ -15,13 +15,18 @@ namespace tmog::detail {
 
 namespace {
 
-QByteArray readFile(const char *path)
+QByteArray readFile(const QString &path)
 {
-    QFile file(QString::fromLatin1(path));
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
     }
     return file.readAll();
+}
+
+QByteArray readFile(const char *path)
+{
+    return readFile(QString::fromLatin1(path));
 }
 
 void readStorage(MetricsSnapshot &snapshot)
