@@ -228,6 +228,7 @@ The planned `--snapshot` and `--self-test` commands will use the same measuremen
 - [Research: the reference application and what we learned](docs/RESEARCH.md)
 - [UI specification and reference measurements](docs/UI_SPEC.md)
 - [Product and technical design](docs/DESIGN.md)
+- [macOS provider specification: SMC, IOReport, thermal and battery](docs/MAC_PROVIDERS.md)
 - [Implementation plan and release checklist](docs/PLAN.md)
 - [Release runbook: packaging, signing and publishing](docs/RELEASING.md)
 
