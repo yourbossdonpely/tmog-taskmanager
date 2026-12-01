@@ -178,7 +178,12 @@ int main(int argc, char **argv)
             QCoreApplication::quit();
         });
     } else if (parser.isSet(smokeOption)) {
-        QTimer::singleShot(400, &app, &QCoreApplication::quit);
+        // Close the window explicitly so teardown happens while the event loop is
+        // still running, instead of only in main()'s stack unwinding after quit.
+        QTimer::singleShot(400, &app, [&app, &window]() {
+            window.close();
+            QCoreApplication::quit();
+        });
     }
 
     return app.exec();
