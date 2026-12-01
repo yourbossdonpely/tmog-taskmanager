@@ -1375,8 +1375,12 @@ void testServiceActions()
 
     const tmog::ServiceAccess missing =
         tmog::queryServiceAccess(QStringLiteral("tmog-nonexistent-xyz"));
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN)
     CHECK(!missing.canStart && !missing.canStop);
+    CHECK(!missing.reason.isEmpty());
+#elif defined(Q_OS_MACOS)
+    // macOS can tell up front that no property list matches, so start is off.
+    CHECK(!missing.canStart && missing.canStop);
     CHECK(!missing.reason.isEmpty());
 #else
     CHECK(missing.canStart && missing.canStop);

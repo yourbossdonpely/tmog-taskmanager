@@ -37,7 +37,8 @@ inline QString serviceActionName(ServiceAction action)
 ActionResult performServiceAction(const QString &name, ServiceAction action);
 
 // Permission probe for controls. Windows opens the service with the needed
-// access; elsewhere the attempt itself decides and this stays permissive.
+// access; macOS reports whether it can find the launchd property list; Linux
+// leaves the decision to the attempt itself and stays permissive.
 ServiceAccess queryServiceAccess(const QString &name);
 
 } // namespace tmog

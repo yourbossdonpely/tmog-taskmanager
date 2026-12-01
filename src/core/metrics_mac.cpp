@@ -1479,9 +1479,13 @@ void readInstalledApps(PlatformState &state, MetricsSnapshot &snapshot)
         du.setArguments(args);
         du.start();
         if (du.waitForStarted(5000)) {
-            // du exits nonzero when any subtree is unreadable but still
-            // prints the sizes it could read, so partial output is kept.
-            if (!du.waitForFinished(30000)) {
+            // du exits nonzero when any subtree is unreadable but still prints
+            // the sizes it could read, so partial output is kept. The budget is
+            // deliberately small: this runs inside a sample, and a cold disk can
+            // take minutes to size every bundle. Bundles that are still unmeasured
+            // keep an unknown size (shown as "—") and are retried on the next
+            // enumeration a minute later, instead of freezing the window.
+            if (!du.waitForFinished(4000)) {
                 du.kill();
                 du.waitForFinished(2000);
             }
