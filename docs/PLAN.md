@@ -258,6 +258,11 @@ install/uninstall coverage and trusted signing remain follow-up work.
 - [ ] Accessibility audit: keyboard-only pass, screen reader pass, 200% text, high contrast.
 - [ ] Soak test: 24 hours at 1 s cadence without leaks or unbounded growth.
 - [ ] Crash and hang handling: watchdog, local report, no silent data loss.
+- [ ] Windows `--smoke-gui` crashed intermittently (exit 139) on heavily loaded
+  runners, always at teardown and never locally in 25+ runs; the CI workflow now
+  prints the WER event with the faulting module on failure. Teardown is explicit
+  and the page worker threads are lazy since then, and the check is green — reopen
+  if it recurs and use the recorded module.
 - [ ] Performance pass against the documented budget.
 - [ ] Security review: file parsing, elevation boundary, command execution, export redaction.
 - [ ] Documentation: user guide, provider availability matrix, trace format, build guide,
