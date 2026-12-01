@@ -16,8 +16,7 @@
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
-#include <CoreFoundation/CFBoolean.h>
-#include <CoreFoundation/CFNumber.h>
+#include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <net/if.h>
 #include <net/route.h>
