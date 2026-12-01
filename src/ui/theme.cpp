@@ -70,11 +70,23 @@ int scaled(int base, int scalePercent)
     return qMax(8, (base * scalePercent + 50) / 100);
 }
 
+QString mixHex(const QColor &from, const QColor &to, double amount)
+{
+    const auto blend = [amount](int x, int y) {
+        return qBound(0, qRound(x + (y - x) * amount), 255);
+    };
+    return QColor(blend(from.red(), to.red()),
+                  blend(from.green(), to.green()),
+                  blend(from.blue(), to.blue()))
+        .name();
+}
+
 } // namespace
 
-const std::array<ThemeTokens, 6> &themes()
+const std::array<ThemeTokens, 7> &themes()
 {
-    static const std::array<ThemeTokens, 6> value{
+    static const std::array<ThemeTokens, 7> value{
+        makeDark(QStringLiteral("gold"), QStringLiteral("Gold"), QColor("#eab308")),
         makeDark(QStringLiteral("dark"), QStringLiteral("Dark"), QColor("#6f8fde")),
         makeLight(),
         makeDark(QStringLiteral("green"), QStringLiteral("Green"), QColor("#70e06a")),
@@ -115,9 +127,9 @@ QStringList themeNames()
 
 QString styleSheet(const ThemeTokens &theme, int textScalePercent)
 {
-    const int body = scaled(14, textScalePercent);
-    const int small = scaled(12, textScalePercent);
-    const int tiny = scaled(10, textScalePercent);
+    const int body = scaled(15, textScalePercent);
+    const int small = scaled(13, textScalePercent);
+    const int tiny = scaled(11, textScalePercent);
     const int heading = scaled(36, textScalePercent);
     const int subheading = scaled(22, textScalePercent);
     const int detailHeading = scaled(26, textScalePercent);
@@ -125,9 +137,13 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     const int metric = scaled(30, textScalePercent);
     const int metricCompact = scaled(22, textScalePercent);
     const int miniTitle = scaled(13, textScalePercent);
-    const QString selection = theme.dark ? QStringLiteral("#2c3550") : QStringLiteral("#dce5fb");
+    const QString selection = theme.dark ? mixHex(theme.accent, theme.surface, 0.72)
+                                           : QStringLiteral("#dce5fb");
     const QString hover = theme.dark ? QStringLiteral("rgba(255,255,255,0.055)")
                                      : QStringLiteral("rgba(0,0,0,0.045)");
+    const QString accentSoft = rgba(theme.accent, theme.dark ? 0.12 : 0.08);
+    const QString accentSofter = rgba(theme.accent, theme.dark ? 0.22 : 0.16);
+    const QString thumb = mixHex(theme.line, theme.textMuted, theme.dark ? 0.45 : 0.25);
     const QString card = theme.panelRaised.name();
 
     QString sheet = QStringLiteral(R"(
@@ -135,6 +151,14 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             color: @text;
             font-family: "Segoe UI Variable", "SF Pro Text", "Inter", "Segoe UI", "Helvetica Neue", sans-serif;
             font-size: @bodypx;
+            font-weight: 500;
+        }
+        QTreeWidget::item {
+            font-weight: 400;
+            padding: 3px 8px;
+        }
+        QTableWidget::item, QListWidget::item {
+            font-weight: 400;
         }
         QMainWindow, QDialog {
             background: @surface;
@@ -167,7 +191,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             padding: 6px;
         }
         QMenu::item {
-            padding: 7px 24px 7px 12px;
+            padding: 8px 26px 8px 14px;
             border-radius: 5px;
         }
         QMenu::item:selected {
@@ -242,13 +266,13 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             color: @text;
             font-family: "Segoe UI Variable Display", "SF Pro Display", "Inter", "Segoe UI", sans-serif;
             font-size: @headingpx;
-            font-weight: 300;
+            font-weight: 400;
         }
         #DetailTitle {
             color: @text;
             font-family: "Segoe UI Variable Display", "SF Pro Display", "Inter", "Segoe UI", sans-serif;
             font-size: @detailheadingpx;
-            font-weight: 400;
+            font-weight: 500;
         }
         #PageSubtitle {
             color: @textMuted;
@@ -286,7 +310,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         #ModuleTitle {
             color: @text;
             font-size: @subheadingpx;
-            font-weight: 500;
+            font-weight: 600;
         }
         #ModuleBody {
             color: @textMuted;
@@ -295,7 +319,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         #CardTitle {
             color: @text;
             font-size: @subheadingpx;
-            font-weight: 500;
+            font-weight: 600;
         }
         #CardBody {
             color: @textMuted;
@@ -308,7 +332,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         #SignalLabel {
             color: @textMuted;
             font-size: @smallpx;
-            font-weight: 500;
+            font-weight: 600;
         }
         #SignalValue {
             color: @text;
@@ -362,7 +386,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             background: @panel;
             color: @textMuted;
             border-top: 1px solid @line;
-            font-size: @tinypx;
+            font-size: @smallpx;
         }
         QStatusBar::item {
             border: none;
@@ -370,14 +394,14 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         #StatusText {
             color: @textMuted;
             font-family: "SF Mono", "Cascadia Mono", "Consolas", monospace;
-            font-size: @tinypx;
+            font-size: @smallpx;
         }
         QLineEdit, QComboBox {
             background: @panelRaised;
             color: @text;
             border: 1px solid @line;
             border-radius: 6px;
-            padding: 7px 9px;
+            padding: 8px 12px;
             selection-background-color: @accent;
         }
         QLineEdit:focus, QComboBox:focus {
@@ -394,16 +418,71 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             color: @text;
             border: 1px solid @line;
             border-radius: 6px;
-            padding: 7px 12px;
+            padding: 8px 16px;
+            font-weight: 600;
         }
         QPushButton:hover {
+            border-color: @accent;
+        }
+        QPushButton:focus {
             border-color: @accent;
         }
         QPushButton:pressed {
             background: @selection;
         }
+        QPushButton:disabled {
+            color: @textMuted;
+            border-color: transparent;
+            background: transparent;
+        }
+        QPushButton#GhostButton {
+            background: transparent;
+            border: 1px solid @line;
+            color: @text;
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-weight: 600;
+        }
+        QPushButton#GhostButton:hover {
+            border-color: @accent;
+            color: @accent;
+            background: @accentSoft;
+        }
+        QPushButton#GhostButton:focus {
+            border-color: @accent;
+        }
+        QPushButton#GhostButton:pressed {
+            background: @accentSofter;
+        }
+        QPushButton#GhostButton:disabled {
+            color: @textMuted;
+            border-color: @line;
+            background: transparent;
+        }
         QDialogButtonBox QPushButton {
             min-width: 84px;
+        }
+        QTableWidget#ProcessTable {
+            background: transparent;
+            border: none;
+            outline: 0;
+            gridline-color: @line;
+        }
+        QTableWidget#ProcessTable::item {
+            border: none;
+            padding: 3px 8px;
+        }
+        QTableWidget#ProcessTable::item:selected {
+            background: @selection;
+        }
+        QHeaderView::section {
+            background: transparent;
+            color: @textMuted;
+            border: none;
+            border-bottom: 1px solid @line;
+            padding: 6px 10px;
+            font-size: @smallpx;
+            font-weight: 600;
         }
         QScrollArea {
             border: none;
@@ -418,12 +497,34 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             margin: 2px;
         }
         QScrollBar::handle:vertical {
-            background: @line;
+            background: @thumb;
             min-height: 28px;
             border-radius: 3px;
         }
+        QScrollBar::handle:vertical:hover {
+            background: @textMuted;
+        }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
             height: 0;
+        }
+        QScrollBar::handle:horizontal {
+            background: @thumb;
+            min-width: 28px;
+            border-radius: 3px;
+        }
+        QScrollBar::handle:horizontal:hover {
+            background: @textMuted;
+        }
+        QScrollBar:horizontal {
+            background: transparent;
+            height: 8px;
+            margin: 2px;
+        }
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+            width: 0;
+        }
+        QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+            background: transparent;
         }
         QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
             background: transparent;
@@ -439,6 +540,9 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     sheet.replace(QStringLiteral("@accent"), theme.accent.name());
     sheet.replace(QStringLiteral("@selection"), selection);
     sheet.replace(QStringLiteral("@hover"), hover);
+    sheet.replace(QStringLiteral("@accentSoft"), accentSoft);
+    sheet.replace(QStringLiteral("@accentSofter"), accentSofter);
+    sheet.replace(QStringLiteral("@thumb"), thumb);
     sheet.replace(QStringLiteral("@card"), card);
     sheet.replace(QStringLiteral("@bodypx"), QStringLiteral("%1px").arg(body));
     sheet.replace(QStringLiteral("@smallpx"), QStringLiteral("%1px").arg(small));

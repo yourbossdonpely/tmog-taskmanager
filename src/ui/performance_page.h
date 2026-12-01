@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/metrics.h"
+#include "ui/history_chart.h"
 #include "ui/theme.h"
 
 #include <QFrame>
@@ -36,6 +37,9 @@ private:
         Network,
         Storage,
         Pressure,
+        Temperature,
+        Power,
+        Gpu,
     };
 
     struct Row
@@ -52,11 +56,10 @@ private:
     void refreshDetail();
     void refreshRows();
     void styleRow(Subsystem subsystem);
-    void appendSample(QVector<std::optional<double>> &history, const Reading &reading);
 
     QFrame *m_rail = nullptr;
     QFrame *m_detailCard = nullptr;
-    Row m_rows[5];
+    Row m_rows[8];
     Subsystem m_selected = Subsystem::Cpu;
 
     HistoryChart *m_chart = nullptr;
@@ -75,12 +78,15 @@ private:
     QLabel *m_railCpus = nullptr;
     QLabel *m_railSamples = nullptr;
 
-    QVector<std::optional<double>> m_cpuHistory;
-    QVector<std::optional<double>> m_memoryHistory;
-    QVector<std::optional<double>> m_downHistory;
-    QVector<std::optional<double>> m_upHistory;
-    QVector<std::optional<double>> m_storageHistory;
-    QVector<std::optional<double>> m_pressureHistory;
+    QVector<TimedSample> m_cpuHistory;
+    QVector<TimedSample> m_memoryHistory;
+    QVector<TimedSample> m_downHistory;
+    QVector<TimedSample> m_upHistory;
+    QVector<TimedSample> m_storageHistory;
+    QVector<TimedSample> m_pressureHistory;
+    QVector<TimedSample> m_tempHistory;
+    QVector<TimedSample> m_powerHistory;
+    QVector<TimedSample> m_gpuHistory;
 
     ThemeTokens m_theme;
     MetricsSnapshot m_snapshot;

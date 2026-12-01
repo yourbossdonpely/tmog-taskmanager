@@ -2,6 +2,9 @@
 
 #include "core/metrics.h"
 #include "core/metrics_parse.h"
+#include "core/smc.h"
+
+#include <QByteArray>
 
 namespace tmog::detail {
 
@@ -14,13 +17,76 @@ struct PlatformState
     quint64 networkReceive = 0;
     quint64 networkTransmit = 0;
 
+    bool hasPressure = false;
+    quint64 pressurePrevLoad = 0;
+    int pressurePrevLevel = 0;
+    ProcessCpuTracker cpuTracker;
+    qint64 startupEnumMs = 0;
+    QVector<StartupEntry> startupCache;
+    qint64 usersEnumMs = 0;
+    QVector<UserInfo> usersCache;
+    QString usersErrorCache;
+    qint64 servicesEnumMs = 0;
+    QVector<ServiceInfo> servicesCache;
+    QString servicesErrorCache;
+    qint64 appsEnumMs = 0;
+    QVector<InstalledApp> appsCache;
+    QString appsErrorCache;
+
+#if defined(Q_OS_MACOS)
+    // Apple SMC / IOReport slow-provider state (macOS only).
+    uint64_t smcConnection = 0;
+    QVector<SmcDiscoveredKey> smcKeys;
+    int smcFanCount = 0;
+    double smcTimeSinceSweep = 1e9;
+    double smcTimeSinceDiscovery = 1e9;
+    bool smcDiscoveryIncomplete = true;
+    bool smcEnumerated = false;
+    ThermalSnapshot smcCached;
+    bool smcHasCache = false;
+    QString smcLastError;
+
+    struct IorSubState
+    {
+        void *sub = nullptr;
+        void *channels = nullptr;
+        void *prev = nullptr;
+    };
+    IorSubState iorEnergy;
+    IorSubState iorGpuPerf;
+    IorSubState iorGpuLimits;
+    QByteArray iorFreqTable;
+    bool iorFreqTableTried = false;
+    QVector<LaunchdPlist> servicesPlistCache;
+    QHash<QString, bool> servicesPlistDisabledCache;
+    qint64 servicesPlistEnumMs = 0;
+#endif
+
 #if defined(Q_OS_WIN)
     quint64 winIdle = 0;
     quint64 winKernel = 0;
     quint64 winUser = 0;
+    void *pdhFreqQuery = nullptr;
+    void *pdhFreqCounter = nullptr;
+    bool pdhFreqPrimed = false;
 #endif
 };
 
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds);
+void readStartup(PlatformState &state, MetricsSnapshot &snapshot);
+void readUsers(PlatformState &state, MetricsSnapshot &snapshot);
+void readServices(PlatformState &state, MetricsSnapshot &snapshot);
+void readInstalledApps(PlatformState &state, MetricsSnapshot &snapshot);
+#if !defined(Q_OS_WIN)
+void readUtmpxSessions(MetricsSnapshot &snapshot);
+QVector<UserInfo> enumerateUsersMac(QString &error);
+#endif
+QVector<StartupEntry> enumerateStartupWin();
+QVector<StartupEntry> enumerateStartupMac();
+QVector<StartupEntry> enumerateStartupLinux();
+
+#if defined(Q_OS_MACOS)
+extern "C" int tmog_thermalState();
+#endif
 
 } // namespace tmog::detail

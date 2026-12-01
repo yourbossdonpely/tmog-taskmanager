@@ -18,6 +18,7 @@ if (!(Test-Path $builtExe)) { throw "Release executable not found at $builtExe" 
 Copy-Item $builtExe (Join-Path $installerStage "TaskManagerOG.exe")
 Copy-Item (Join-Path $root "LICENSE") $installerStage
 Copy-Item (Join-Path $root "docs\NOTICE.md") (Join-Path $installerStage "NOTICE.md")
+Copy-Item (Join-Path $root "assets\icons\windows\app.ico") $installerStage
 
 & (Join-Path $qt "bin\windeployqt.exe") `
     --release `

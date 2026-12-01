@@ -64,7 +64,7 @@ SettingsDialog::SettingsDialog(const QString &themeId, int textScalePercent, QWi
 QString SettingsDialog::selectedTheme() const
 {
     const int index = m_theme->currentIndex();
-    return themeIds().value(index, QStringLiteral("dark"));
+    return themeIds().value(index, QStringLiteral("gold"));
 }
 
 int SettingsDialog::selectedTextScale() const

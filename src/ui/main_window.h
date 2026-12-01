@@ -22,10 +22,20 @@ class Settings;
 
 namespace tmog::ui {
 
+class AppHistoryPage;
+class BenchmarksPage;
+class ConnectionsPage;
+class InstalledAppsPage;
 class LineIcon;
 class NavDelegate;
 class PerformancePage;
+class PowerPage;
+class ProcessesPage;
+class StartupPage;
 class SummaryPage;
+class ServicesPage;
+class SystemInfoPage;
+class UsersPage;
 
 struct Destination
 {
@@ -73,14 +83,25 @@ private:
     LineIcon *m_pageIcon = nullptr;
     QLabel *m_pageTitle = nullptr;
     QToolButton *m_menuButton = nullptr;
+    QToolButton *m_themeButton = nullptr;
     QStackedWidget *m_pages = nullptr;
     QActionGroup *m_themeGroup = nullptr;
     QActionGroup *m_scaleGroup = nullptr;
     QLabel *m_statusDot = nullptr;
     QLabel *m_statusLeft = nullptr;
-    QLabel *m_statusRight = nullptr;
+    QLabel *m_versionLabel = nullptr;
+    AppHistoryPage *m_appHistoryPage = nullptr;
+    BenchmarksPage *m_benchmarksPage = nullptr;
+    ConnectionsPage *m_connectionsPage = nullptr;
+    StartupPage *m_startupPage = nullptr;
     SummaryPage *m_summaryPage = nullptr;
     PerformancePage *m_performancePage = nullptr;
+    ProcessesPage *m_processesPage = nullptr;
+    PowerPage *m_powerPage = nullptr;
+    ServicesPage *m_servicesPage = nullptr;
+    InstalledAppsPage *m_installedAppsPage = nullptr;
+    SystemInfoPage *m_systemInfoPage = nullptr;
+    UsersPage *m_usersPage = nullptr;
     MetricsSampler m_sampler;
     MetricsSnapshot m_lastSnapshot;
     QTimer *m_sampleTimer = nullptr;

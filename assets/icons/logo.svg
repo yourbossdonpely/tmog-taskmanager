@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B2E34"/>
+      <stop offset="1" stop-color="#14161B"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CF28C"/>
+      <stop offset="1" stop-color="#1E7A38"/>
+    </linearGradient>
+    <clipPath id="tileClip"><rect width="1024" height="1024" rx="232"/></clipPath>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="48"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <rect width="1024" height="260" fill="url(#sheen)" clip-path="url(#tileClip)"/>
+  <rect x="5" y="5" width="1014" height="1014" rx="227" fill="none" stroke="#3A3B37" stroke-width="9"/>
+  <rect x="140" y="250" width="744" height="570" rx="48" fill="#0B0E13"/>
+  <rect x="143" y="253" width="738" height="564" rx="45" fill="none" stroke="#000000" stroke-width="6"/>
+  <g clip-path="url(#tileClip)">
+    <ellipse cx="512" cy="560" rx="330" ry="230" fill="#46E06A" opacity="0.22" filter="url(#soft)"/>
+  </g>
+  <g fill="url(#bar)">
+    <rect x="162" y="610" width="108" height="150" rx="30"/>
+    <rect x="310" y="530" width="108" height="230" rx="30"/>
+    <rect x="458" y="450" width="108" height="310" rx="30"/>
+    <rect x="606" y="370" width="108" height="390" rx="30"/>
+    <rect x="754" y="290" width="108" height="470" rx="30"/>
+  </g>
+  <path d="M 754 354 L 754 320 Q 754 290 784 290 L 832 290 Q 862 290 862 320 L 862 354 Z" fill="#E8FFE9" opacity="0.86"/>
+</svg>

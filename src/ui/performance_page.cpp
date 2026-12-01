@@ -4,6 +4,7 @@
 #include "ui/icons.h"
 #include "ui/reading_style.h"
 
+#include <QDateTime>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -26,54 +27,46 @@ QLabel *label(const QString &text, const char *objectName, QWidget *parent)
     return item;
 }
 
-void appendLimited(QVector<std::optional<double>> &history, const Reading &reading)
+int presentSamples(const QVector<TimedSample> &history)
 {
-    history.append(reading.hasValue() ? std::optional<double>(reading.value) : std::nullopt);
-    while (history.size() > 60) {
-        history.removeFirst();
+    return static_cast<int>(history.size());
+}
+
+double averageOf(const QVector<TimedSample> &history)
+{
+    if (history.isEmpty()) {
+        return 0.0;
     }
-}
-
-int presentSamples(const QVector<std::optional<double>> &history)
-{
-    return static_cast<int>(std::count_if(history.cbegin(), history.cend(), [](const auto &value) {
-        return value.has_value();
-    }));
-}
-
-double averageOf(const QVector<std::optional<double>> &history)
-{
     double total = 0.0;
-    int count = 0;
-    for (const auto &value : history) {
-        if (value) {
-            total += *value;
-            ++count;
-        }
+    for (const TimedSample &sample : history) {
+        total += sample.value;
     }
-    return count > 0 ? total / count : 0.0;
+    return total / static_cast<double>(history.size());
 }
 
-double peakOf(const QVector<std::optional<double>> &history)
+double peakOf(const QVector<TimedSample> &history)
 {
     double peak = 0.0;
-    for (const auto &value : history) {
-        if (value) {
-            peak = std::max(peak, *value);
-        }
+    for (const TimedSample &sample : history) {
+        peak = std::max(peak, sample.value);
     }
     return peak;
 }
 
 QString formatForScale(double value, HistoryChart::Scale scale)
 {
-    if (scale == HistoryChart::Scale::Percent) {
+    switch (scale) {
+    case HistoryChart::Scale::Percent:
         return formatPercent(value);
-    }
-    if (scale == HistoryChart::Scale::Ratio) {
+    case HistoryChart::Scale::Ratio:
         return formatRatio(value);
+    case HistoryChart::Scale::Temperature:
+        return formatTemp(value);
+    case HistoryChart::Scale::Watts:
+        return formatWatts(value);
+    default:
+        return formatRate(value);
     }
-    return formatRate(value);
 }
 
 } // namespace
@@ -123,32 +116,42 @@ void PerformancePage::buildRail(QWidget *parent)
     layout->addWidget(label(QStringLiteral("Choose a history to inspect."), "MetricDetail", parent));
     layout->addSpacing(16);
 
-    const QString titles[5] = {
+    const QString titles[8] = {
         QStringLiteral("CPU"),
         QStringLiteral("Memory"),
         QStringLiteral("Network"),
         QStringLiteral("Storage"),
         QStringLiteral("Process pressure"),
+        QStringLiteral("Temperature"),
+        QStringLiteral("Power"),
+        QStringLiteral("GPU"),
     };
-    const QString icons[5] = {
+    const QString icons[8] = {
         QStringLiteral("summary"),
         QStringLiteral("app-history"),
         QStringLiteral("connections"),
         QStringLiteral("deep-space"),
         QStringLiteral("benchmarks"),
+        QStringLiteral("drivers"),
+        QStringLiteral("power-freq"),
+        QStringLiteral("performance"),
     };
-    const QColor accents[5] = {
+    const QColor accents[8] = {
         m_theme.cpu,
         m_theme.memory,
         m_theme.network,
         m_theme.disk,
         m_theme.thermal,
+        m_theme.thermal,
+        m_theme.energy,
+        m_theme.gpu,
     };
 
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < 8; ++index) {
         auto *row = new QFrame(parent);
         row->setObjectName(QStringLiteral("SubsystemRow"));
-        row->setFixedHeight(90);
+        row->setMinimumHeight(84);
+        row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
         row->setCursor(Qt::PointingHandCursor);
         row->setProperty("rowIndex", index);
         row->installEventFilter(this);
@@ -176,7 +179,7 @@ void PerformancePage::buildRail(QWidget *parent)
         m_rows[index].accent = accents[index];
         styleRow(static_cast<Subsystem>(index));
         layout->addWidget(row);
-        if (index < 4) {
+        if (index < 7) {
             layout->addSpacing(7);
         }
     }
@@ -313,7 +316,7 @@ void PerformancePage::styleRow(Subsystem subsystem)
 void PerformancePage::selectSubsystem(Subsystem subsystem)
 {
     m_selected = subsystem;
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < 8; ++index) {
         styleRow(static_cast<Subsystem>(index));
     }
     refreshDetail();
@@ -324,7 +327,7 @@ bool PerformancePage::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::MouseButtonRelease) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->button() == Qt::LeftButton) {
-            for (int index = 0; index < 5; ++index) {
+            for (int index = 0; index < 8; ++index) {
                 if (watched == m_rows[index].frame) {
                     selectSubsystem(static_cast<Subsystem>(index));
                     return true;
@@ -339,12 +342,16 @@ void PerformancePage::apply(const MetricsSnapshot &snapshot)
 {
     m_snapshot = snapshot;
     m_hasSnapshot = true;
-    appendLimited(m_cpuHistory, snapshot.cpuPercent);
-    appendLimited(m_memoryHistory, snapshot.memoryPercent);
-    appendLimited(m_downHistory, snapshot.networkDownPerSecond);
-    appendLimited(m_upHistory, snapshot.networkUpPerSecond);
-    appendLimited(m_storageHistory, snapshot.storagePercent);
-    appendLimited(m_pressureHistory, snapshot.processPressure);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    appendTimedSample(m_cpuHistory, nowMs, snapshot.cpuPercent);
+    appendTimedSample(m_memoryHistory, nowMs, snapshot.memoryPercent);
+    appendTimedSample(m_downHistory, nowMs, snapshot.networkDownPerSecond);
+    appendTimedSample(m_upHistory, nowMs, snapshot.networkUpPerSecond);
+    appendTimedSample(m_storageHistory, nowMs, snapshot.storagePercent);
+    appendTimedSample(m_pressureHistory, nowMs, snapshot.processPressure);
+    appendTimedSample(m_tempHistory, nowMs, snapshot.thermal.cpuDieC);
+    appendTimedSample(m_powerHistory, nowMs, snapshot.power.macWatts);
+    appendTimedSample(m_gpuHistory, nowMs, snapshot.gpu.utilization);
     refreshRows();
     refreshDetail();
 }
@@ -352,14 +359,17 @@ void PerformancePage::apply(const MetricsSnapshot &snapshot)
 void PerformancePage::setTheme(const ThemeTokens &theme)
 {
     m_theme = theme;
-    const QColor accents[5] = {
+    const QColor accents[8] = {
         theme.cpu,
         theme.memory,
         theme.network,
         theme.disk,
         theme.thermal,
+        theme.thermal,
+        theme.energy,
+        theme.gpu,
     };
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < 8; ++index) {
         m_rows[index].accent = accents[index];
         styleRow(static_cast<Subsystem>(index));
     }
@@ -423,6 +433,54 @@ void PerformancePage::refreshRows()
                                                : snapshot.processPressure.detail,
            snapshot.processPressure.hasValue());
 
+    const QString tempValue = snapshot.thermal.cpuDieC.hasValue()
+        ? formatTemp(snapshot.thermal.cpuDieC.value)
+        : QStringLiteral("—");
+    QString tempDetail = snapshot.thermal.cpuDieC.detail;
+    if (snapshot.thermal.cpuDieC.hasValue()) {
+        const QString gpu = snapshot.thermal.gpuDieC.hasValue()
+            ? formatTemp(snapshot.thermal.gpuDieC.value)
+            : QStringLiteral("—");
+        tempDetail = QStringLiteral("GPU %1").arg(gpu);
+        if (!snapshot.thermal.pressureState.isEmpty()) {
+            tempDetail += QStringLiteral(" · %1").arg(snapshot.thermal.pressureState);
+        }
+        if (snapshot.thermal.fansAvailable && !snapshot.thermal.fans.isEmpty()) {
+            tempDetail += QStringLiteral(" · %1 fans").arg(snapshot.thermal.fans.size());
+        }
+    }
+    setRow(Subsystem::Temperature, tempValue, tempDetail, snapshot.thermal.cpuDieC.hasValue());
+
+    const QString powerValue = snapshot.power.macWatts.hasValue()
+        ? formatWatts(snapshot.power.macWatts.value)
+        : QStringLiteral("—");
+    QString powerDetail = snapshot.power.macWatts.detail;
+    if (snapshot.power.macWatts.hasValue()) {
+        const auto watts = [](const Reading &reading) {
+            return reading.hasValue() ? formatWatts(reading.value) : QStringLiteral("—");
+        };
+        powerDetail = QStringLiteral("CPU %1 · GPU %2 · ANE %3")
+                          .arg(watts(snapshot.power.cpuWatts),
+                               watts(snapshot.power.gpuWatts),
+                               watts(snapshot.power.aneWatts));
+    }
+    setRow(Subsystem::Power, powerValue, powerDetail, snapshot.power.macWatts.hasValue());
+
+    const QString gpuValue = snapshot.gpu.utilization.hasValue()
+        ? formatPercent(snapshot.gpu.utilization.value)
+        : QStringLiteral("—");
+    QString gpuDetail = snapshot.gpu.utilization.detail;
+    if (snapshot.gpu.utilization.hasValue()) {
+        const QString awake = snapshot.gpu.awake.hasValue()
+            ? formatPercent(snapshot.gpu.awake.value)
+            : QStringLiteral("—");
+        const QString clock = snapshot.gpu.clockMHz.hasValue()
+            ? formatMHz(snapshot.gpu.clockMHz.value)
+            : QStringLiteral("—");
+        gpuDetail = QStringLiteral("Awake %1 · clock %2").arg(awake, clock);
+    }
+    setRow(Subsystem::Gpu, gpuValue, gpuDetail, snapshot.gpu.utilization.hasValue());
+
     if (m_railProcesses) {
         m_railProcesses->setText(snapshot.processCount > 0
                                      ? QString::number(snapshot.processCount)
@@ -452,8 +510,8 @@ void PerformancePage::refreshDetail()
     Reading reading;
     QColor accent = m_theme.cpu;
     HistoryChart::Scale scale = HistoryChart::Scale::Percent;
-    const QVector<std::optional<double>> *primary = &m_cpuHistory;
-    const QVector<std::optional<double>> *secondary = nullptr;
+    const QVector<TimedSample> *primary = &m_cpuHistory;
+    const QVector<TimedSample> *secondary = nullptr;
     QString title;
     QString value = QStringLiteral("—");
     QString detail;
@@ -481,7 +539,7 @@ void PerformancePage::refreshDetail()
         title = QStringLiteral("Memory");
         value = reading.hasValue() ? formatPercent(reading.value) : QStringLiteral("—");
         detail = QStringLiteral("Physical memory in use");
-        source = reading.detail;
+        source = memoryDetailLine(snapshot);
         break;
     case Subsystem::Network:
         reading = network;
@@ -522,6 +580,68 @@ void PerformancePage::refreshDetail()
         detail = QStringLiteral("Runnable or queued work per logical CPU");
         source = reading.detail;
         break;
+    case Subsystem::Temperature: {
+        reading = snapshot.thermal.cpuDieC;
+        accent = m_theme.thermal;
+        scale = HistoryChart::Scale::Temperature;
+        primary = &m_tempHistory;
+        title = QStringLiteral("Temperature");
+        value = reading.hasValue() ? formatTemp(reading.value) : QStringLiteral("—");
+        detail = QStringLiteral("Hottest CPU die sensor");
+        const auto temp = [](const Reading &reading) {
+            return reading.hasValue() ? formatTemp(reading.value) : QStringLiteral("—");
+        };
+        source = reading.hasValue()
+            ? QStringLiteral("GPU %1 · SSD %2 · battery %3")
+                  .arg(temp(snapshot.thermal.gpuDieC),
+                       temp(snapshot.thermal.ssdC),
+                       temp(snapshot.thermal.batteryC))
+            : reading.detail;
+        if (reading.hasValue() && !snapshot.thermal.pressureState.isEmpty()) {
+            source += QStringLiteral(" · pressure %1").arg(snapshot.thermal.pressureState);
+        }
+        break;
+    }
+    case Subsystem::Power: {
+        reading = snapshot.power.macWatts;
+        accent = m_theme.energy;
+        scale = HistoryChart::Scale::Watts;
+        primary = &m_powerHistory;
+        title = QStringLiteral("Power");
+        value = reading.hasValue() ? formatWatts(reading.value) : QStringLiteral("—");
+        detail = QStringLiteral("Whole-system draw");
+        const auto watts = [](const Reading &reading) {
+            return reading.hasValue() ? formatWatts(reading.value) : QStringLiteral("—");
+        };
+        source = reading.hasValue()
+            ? QStringLiteral("CPU %1 · GPU %2 · ANE %3 · battery %4")
+                  .arg(watts(snapshot.power.cpuWatts),
+                       watts(snapshot.power.gpuWatts),
+                       watts(snapshot.power.aneWatts),
+                       watts(snapshot.power.batteryFlowW))
+            : reading.detail;
+        break;
+    }
+    case Subsystem::Gpu: {
+        reading = snapshot.gpu.utilization;
+        accent = m_theme.gpu;
+        scale = HistoryChart::Scale::Percent;
+        primary = &m_gpuHistory;
+        title = QStringLiteral("GPU");
+        value = reading.hasValue() ? formatPercent(reading.value) : QStringLiteral("—");
+        detail = QStringLiteral("Busy share across all GPU cores");
+        source = reading.hasValue()
+            ? QStringLiteral("Awake %1 · clock %2 · limited %3")
+                  .arg(snapshot.gpu.awake.hasValue() ? formatPercent(snapshot.gpu.awake.value)
+                                                     : QStringLiteral("—"),
+                       snapshot.gpu.clockMHz.hasValue() ? formatMHz(snapshot.gpu.clockMHz.value)
+                                                        : QStringLiteral("—"),
+                       snapshot.gpu.limitedShare.hasValue()
+                           ? formatPercent(snapshot.gpu.limitedShare.value)
+                           : QStringLiteral("—"))
+            : reading.detail;
+        break;
+    }
     }
 
     m_title->setText(title);
@@ -533,11 +653,12 @@ void PerformancePage::refreshDetail()
     m_source->setText(source);
     applyReadingState(m_state, reading, m_theme, accent);
 
+    m_chart->setScale(scale);
     m_chart->setPrimary(*primary, accent);
     if (secondary) {
         m_chart->setSecondary(*secondary, m_theme.memory);
     } else {
-        m_chart->setSecondary(QVector<std::optional<double>>(), m_theme.memory);
+        m_chart->setSecondary(QVector<TimedSample>(), m_theme.memory);
     }
 
     const int samples = presentSamples(*primary);

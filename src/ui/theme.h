@@ -31,7 +31,7 @@ struct ThemeTokens
     QColor danger;
 };
 
-const std::array<ThemeTokens, 6> &themes();
+const std::array<ThemeTokens, 7> &themes();
 const ThemeTokens &themeById(const QString &id);
 QStringList themeIds();
 QStringList themeNames();

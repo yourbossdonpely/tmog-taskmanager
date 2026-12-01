@@ -1,12 +1,33 @@
 #pragma once
 
+#include "core/metrics.h"
+
 #include <QColor>
 #include <QVector>
 #include <QWidget>
 
-#include <optional>
-
 namespace tmog::ui {
+
+struct TimedSample
+{
+    qint64 ms = 0;
+    double value = 0.0;
+};
+
+// Appends reading.value at nowMs when Available (anything else records a gap
+// by its absence) and drops samples older than the window. Pure; unit-tested.
+inline void appendTimedSample(QVector<TimedSample> &history,
+                              qint64 nowMs,
+                              const Reading &reading,
+                              qint64 windowMs = 60000)
+{
+    if (reading.hasValue()) {
+        history.append(TimedSample{nowMs, reading.value});
+    }
+    while (!history.isEmpty() && history.first().ms < nowMs - windowMs) {
+        history.removeFirst();
+    }
+}
 
 class HistoryChart : public QWidget
 {
@@ -17,13 +38,18 @@ public:
         Percent,
         Rate,
         Ratio,
+        Temperature,
+        Watts,
+        Frequency,
     };
 
     explicit HistoryChart(Scale scale, QWidget *parent = nullptr);
 
-    void setPrimary(const QVector<std::optional<double>> &values, const QColor &color);
-    void setSecondary(const QVector<std::optional<double>> &values, const QColor &color);
+    void setPrimary(const QVector<TimedSample> &values, const QColor &color);
+    void setSecondary(const QVector<TimedSample> &values, const QColor &color);
     void setGridColor(const QColor &color);
+    void setWindowMs(qint64 windowMs);
+    void setScale(Scale scale);
 
     QSize sizeHint() const override;
 
@@ -34,12 +60,13 @@ private:
     void recomputeMaximum();
 
     Scale m_scale;
-    QVector<std::optional<double>> m_primary;
-    QVector<std::optional<double>> m_secondary;
+    QVector<TimedSample> m_primary;
+    QVector<TimedSample> m_secondary;
     QColor m_primaryColor;
     QColor m_secondaryColor;
     QColor m_gridColor;
+    qint64 m_windowMs = 60000;
     double m_maximum = 100.0;
 };
 
-} // namespace tmog::ui
+} // namespace tmog

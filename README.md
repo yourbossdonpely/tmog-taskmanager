@@ -9,19 +9,73 @@ Task Manager OG idea: one precise instrument that shows what the machine is doin
 process is responsible, and why it feels slow.
 
 > **Status: pre-alpha.** Live CPU, memory, storage, network and process-pressure readings
-> build and pass CI on Windows, macOS and Linux. The first tagged prerelease, **v0.1.0**,
-> ships Windows, universal macOS and Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
-> Several destination providers are still module shells.
+> build and pass CI on Windows, macOS and Linux. Twelve of the fifteen destinations are
+> implemented with live providers: Summary, Performance, Processes, Power and Frequency,
+> System Information, Startup Apps, Connections, Installed Apps, Services, Users, App
+> History and Benchmarks. Flight Recorder, Drivers and Deep Space are still free module
+> shells. The first tagged prerelease, **v0.1.0**, ships Windows, universal macOS and Linux
+> packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
 
 ![Task Manager OG by Don PELY Summary](docs/preview-shell.png)
 
-*Summary on Windows at the measured 1800 × 1156 reference geometry: live gauges, CPU and
-process-pressure history, the memory band and the six-card strip. Sampled at 250 ms.*
+*Summary on Windows at the measured 1800 × 1156 reference geometry: live gauges, CPU
+history, the top-processes table, the memory band and the six-card strip. Sampled
+at 250 ms.*
 
 ![Task Manager OG by Don PELY Performance](docs/preview-performance.png)
 
 *Performance: subsystem rail, large selected history, and live snapshot. A missing sample
 becomes a gap in the trace, never a zero.*
+
+![Task Manager OG by Don PELY Processes](docs/preview-processes.png)
+
+*Processes: tree and flat views with sorting, filtering, a detail strip, and
+identity-safe actions (end, force quit, suspend/resume, priority).*
+
+![Task Manager OG by Don PELY Power](docs/preview-power.png)
+
+*Power and Frequency: system watts with domain rows, frequency history, and
+battery charge/state/flow — unavailable readings stay explicit.*
+
+![Task Manager OG by Don PELY System Information](docs/preview-sysinfo.png)
+
+*System Information: OS, processor topology, memory, and graphics inventory
+with a copyable summary.*
+
+![Task Manager OG by Don PELY Startup Apps](docs/preview-startup.png)
+
+*Startup Apps: autostart inventory with enable/disable, scope and source
+displayed per entry.*
+
+![Task Manager OG by Don PELY Connections](docs/preview-connections.png)
+
+*Connections: live TCP/UDP socket table with state, owning process, filter,
+and listening/established counts.*
+
+![Task Manager OG by Don PELY Benchmarks](docs/preview-benchmarks.png)
+
+*Benchmarks: local CPU, memory, disk, raster and GPU suite with run history
+and published methodology — nothing is uploaded.*
+
+![Task Manager OG by Don PELY App History](docs/preview-apphistory.png)
+
+*App History: per-application CPU, memory and run-time totals accumulated
+while the app runs and kept across sessions.*
+
+![Task Manager OG by Don PELY Users](docs/preview-users.png)
+
+*Users: active sessions with type, state and login time, plus local
+accounts with role, status and last logon.*
+
+![Task Manager OG by Don PELY Services](docs/preview-services.png)
+
+*Services: start, stop and restart with permission-aware controls,
+confirmations, and a Recent-actions audit strip.*
+
+![Task Manager OG by Don PELY Installed Apps](docs/preview-installed-apps.png)
+
+*Installed Apps: software inventory with sizes and install dates, plus a
+confirmed uninstall entry point.*
 
 ![Task Manager OG by Don PELY Light theme](docs/preview-light.png)
 

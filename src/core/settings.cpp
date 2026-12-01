@@ -50,7 +50,7 @@ bool Settings::isPortable()
 
 void Settings::setDefaults()
 {
-    m_values.insert(QString::fromLatin1(kTheme), QStringLiteral("dark"));
+    m_values.insert(QString::fromLatin1(kTheme), QStringLiteral("gold"));
     m_values.insert(QString::fromLatin1(kTextScale), 100);
     m_values.insert(QString::fromLatin1(kRefreshMs), 1000);
     m_values.insert(QString::fromLatin1(kStartDestination), QStringLiteral("summary"));

@@ -33,11 +33,11 @@ export PATH="$work:$qt/bin:$PATH"
     --appdir "$appdir" \
     --executable "$root/build/TaskManagerOG" \
     --desktop-file "$root/packaging/linux/task-manager-og.desktop" \
-    --icon-file "$root/packaging/linux/task-manager-og.svg" \
+    --icon-file "$root/assets/icons/logo.svg" \
     --plugin qt
 
-cp "$root/packaging/linux/task-manager-og.png" "$appdir/task-manager-og.png"
-cp "$root/packaging/linux/task-manager-og.png" "$appdir/.DirIcon"
+cp "$root/assets/icons/hicolor/256.png" "$appdir/task-manager-og.png"
+cp "$root/assets/icons/hicolor/256.png" "$appdir/.DirIcon"
 
 appimage="$dist/TaskManagerOG-$version-linux-x86_64.AppImage"
 ARCH=x86_64 "$appimagetool" "$appdir" "$appimage"
@@ -47,12 +47,15 @@ mkdir -p "$pkgroot/opt/task-manager-og" \
     "$pkgroot/usr/bin" \
     "$pkgroot/usr/share/applications" \
     "$pkgroot/usr/share/icons/hicolor/scalable/apps" \
-    "$pkgroot/usr/share/icons/hicolor/256x256/apps" \
     "$pkgroot/usr/share/doc/task-manager-og"
+for size in 16 22 24 32 48 64 128 256 512; do
+    mkdir -p "$pkgroot/usr/share/icons/hicolor/${size}x${size}/apps"
+    cp "$root/assets/icons/hicolor/${size}.png" \
+        "$pkgroot/usr/share/icons/hicolor/${size}x${size}/apps/task-manager-og.png"
+done
 cp -a "$appdir/." "$pkgroot/opt/task-manager-og/"
 cp "$root/packaging/linux/task-manager-og.desktop" "$pkgroot/usr/share/applications/"
-cp "$root/packaging/linux/task-manager-og.svg" "$pkgroot/usr/share/icons/hicolor/scalable/apps/"
-cp "$root/packaging/linux/task-manager-og.png" "$pkgroot/usr/share/icons/hicolor/256x256/apps/"
+cp "$root/assets/icons/logo.svg" "$pkgroot/usr/share/icons/hicolor/scalable/apps/task-manager-og.svg"
 cp "$root/LICENSE" "$root/docs/NOTICE.md" "$pkgroot/usr/share/doc/task-manager-og/"
 cat > "$pkgroot/usr/bin/TaskManagerOG" <<'EOF'
 #!/bin/sh
@@ -99,8 +102,7 @@ cp -a "$pkgroot/." %{buildroot}/
 /opt/task-manager-og
 /usr/bin/TaskManagerOG
 /usr/share/applications/task-manager-og.desktop
-/usr/share/icons/hicolor/scalable/apps/task-manager-og.svg
-/usr/share/icons/hicolor/256x256/apps/task-manager-og.png
+/usr/share/icons/hicolor
 /usr/share/doc/task-manager-og
 %changelog
 * Thu Nov 26 2026 Don PELY <noreply@donpely.com> - $version-1

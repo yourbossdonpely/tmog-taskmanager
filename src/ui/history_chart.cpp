@@ -10,6 +10,8 @@
 #include <QPointF>
 
 #include <algorithm>
+#include <limits>
+#include <vector>
 
 namespace tmog::ui {
 
@@ -24,7 +26,7 @@ HistoryChart::HistoryChart(Scale scale, QWidget *parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
-void HistoryChart::setPrimary(const QVector<std::optional<double>> &values, const QColor &color)
+void HistoryChart::setPrimary(const QVector<TimedSample> &values, const QColor &color)
 {
     m_primary = values;
     m_primaryColor = color;
@@ -32,7 +34,7 @@ void HistoryChart::setPrimary(const QVector<std::optional<double>> &values, cons
     update();
 }
 
-void HistoryChart::setSecondary(const QVector<std::optional<double>> &values, const QColor &color)
+void HistoryChart::setSecondary(const QVector<TimedSample> &values, const QColor &color)
 {
     m_secondary = values;
     m_secondaryColor = color;
@@ -43,6 +45,22 @@ void HistoryChart::setSecondary(const QVector<std::optional<double>> &values, co
 void HistoryChart::setGridColor(const QColor &color)
 {
     m_gridColor = color;
+    update();
+}
+
+void HistoryChart::setWindowMs(qint64 windowMs)
+{
+    m_windowMs = qMax<qint64>(1000, windowMs);
+    update();
+}
+
+void HistoryChart::setScale(Scale scale)
+{
+    if (m_scale == scale) {
+        return;
+    }
+    m_scale = scale;
+    recomputeMaximum();
     update();
 }
 
@@ -59,18 +77,55 @@ void HistoryChart::recomputeMaximum()
     }
 
     double maximum = 0.0;
-    for (const auto &value : m_primary) {
-        if (value) {
-            maximum = std::max(maximum, *value);
-        }
+    for (const TimedSample &sample : m_primary) {
+        maximum = std::max(maximum, sample.value);
     }
-    for (const auto &value : m_secondary) {
-        if (value) {
-            maximum = std::max(maximum, *value);
-        }
+    for (const TimedSample &sample : m_secondary) {
+        maximum = std::max(maximum, sample.value);
     }
     m_maximum = std::max(1.0, maximum * 1.15);
 }
+
+namespace {
+
+QString axisLabel(HistoryChart::Scale scale, double value)
+{
+    switch (scale) {
+    case HistoryChart::Scale::Percent:
+        return QStringLiteral("%1%").arg(qRound(value));
+    case HistoryChart::Scale::Ratio:
+        return formatRatio(value);
+    case HistoryChart::Scale::Temperature:
+        return formatTemp(value);
+    case HistoryChart::Scale::Watts:
+        return formatWatts(value);
+    case HistoryChart::Scale::Frequency:
+        return formatMHz(value);
+    case HistoryChart::Scale::Rate:
+        return formatRate(value);
+    }
+    return formatRate(value);
+}
+
+// Breaks a run when the gap exceeds 3x the series' own median interval, so
+// fast and slow series each draw honest gaps without configured cadences.
+qint64 gapThreshold(const QVector<TimedSample> &series)
+{
+    std::vector<qint64> dts;
+    for (int i = 1; i < series.size(); ++i) {
+        const qint64 dt = series.at(i).ms - series.at(i - 1).ms;
+        if (dt > 0) {
+            dts.push_back(dt);
+        }
+    }
+    if (dts.size() < 2) {
+        return std::numeric_limits<qint64>::max();
+    }
+    std::nth_element(dts.begin(), dts.begin() + static_cast<ptrdiff_t>(dts.size() / 2), dts.end());
+    return dts[dts.size() / 2] * 3;
+}
+
+} // namespace
 
 void HistoryChart::paintEvent(QPaintEvent *)
 {
@@ -81,7 +136,12 @@ void HistoryChart::paintEvent(QPaintEvent *)
     axisFont.setPixelSize(10);
     painter.setFont(axisFont);
 
-    const int leftGutter = m_scale == Scale::Percent ? 34 : (m_scale == Scale::Ratio ? 44 : 58);
+    const int leftGutter = m_scale == Scale::Percent     ? 34
+        : m_scale == Scale::Ratio                        ? 44
+        : m_scale == Scale::Temperature || m_scale == Scale::Watts
+                || m_scale == Scale::Frequency
+            ? 52
+            : 58;
     const QRectF plot = QRectF(rect()).adjusted(leftGutter, 10, -10, -8);
     if (plot.width() <= 4.0 || plot.height() <= 4.0) {
         return;
@@ -98,43 +158,45 @@ void HistoryChart::paintEvent(QPaintEvent *)
         const double y = plot.bottom() - fraction * plot.height();
         painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
 
-        const QString label = m_scale == Scale::Percent
-            ? QStringLiteral("%1%").arg(qRound(fraction * 100.0))
-            : m_scale == Scale::Ratio ? formatRatio(fraction * m_maximum)
-                                     : formatRate(fraction * m_maximum);
         painter.setPen(labelColor);
         painter.drawText(QRectF(0, y - 8, leftGutter - 7, 16),
                          Qt::AlignRight | Qt::AlignVCenter,
-                         label);
+                         axisLabel(m_scale, fraction * m_maximum));
         painter.setPen(QPen(grid, 1.0));
     }
 
-    const bool hasData = std::any_of(m_primary.cbegin(), m_primary.cend(), [](const auto &value) {
-        return value.has_value();
-    }) || std::any_of(m_secondary.cbegin(), m_secondary.cend(), [](const auto &value) {
-        return value.has_value();
-    });
-
-    if (!hasData) {
+    if (m_primary.isEmpty() && m_secondary.isEmpty()) {
         painter.setPen(labelColor);
         painter.drawText(plot, Qt::AlignCenter, QStringLiteral("Waiting for samples"));
         return;
     }
 
-    const int count = std::max(m_primary.size(), m_secondary.size());
-    if (count <= 0) {
-        return;
+    qint64 newest = 0;
+    for (const TimedSample &sample : m_primary) {
+        newest = std::max(newest, sample.ms);
     }
-    const double step = count > 1 ? plot.width() / (count - 1) : 0.0;
+    for (const TimedSample &sample : m_secondary) {
+        newest = std::max(newest, sample.ms);
+    }
+    const qint64 oldest = newest - m_windowMs;
+    const auto xOf = [&](qint64 ms) {
+        const double fraction = m_windowMs > 0
+            ? static_cast<double>(ms - oldest) / static_cast<double>(m_windowMs)
+            : 1.0;
+        return plot.left() + std::clamp(fraction, 0.0, 1.0) * plot.width();
+    };
 
-    const auto drawSeries = [&](const QVector<std::optional<double>> &series,
+    const auto drawSeries = [&](const QVector<TimedSample> &series,
                                 const QColor &color,
                                 bool fill,
                                 bool drawLatestDot) {
+        const qint64 threshold = gapThreshold(series);
         QVector<QPointF> run;
-        run.reserve(count);
+        run.reserve(series.size());
         QPointF lastPoint;
         bool hasLastPoint = false;
+        qint64 previousMs = 0;
+        bool hasPrevious = false;
 
         const auto flush = [&]() {
             if (run.isEmpty()) {
@@ -154,29 +216,35 @@ void HistoryChart::paintEvent(QPaintEvent *)
                     fillColor.setAlpha(30);
                     painter.fillPath(area, fillColor);
                 }
-                painter.setPen(QPen(color, 1.8));
                 painter.setBrush(Qt::NoBrush);
+                QColor halo = color;
+                halo.setAlpha(26);
+                painter.setPen(QPen(halo, 7.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawPath(path);
+                QColor mid = color;
+                mid.setAlpha(70);
+                painter.setPen(QPen(mid, 3.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawPath(path);
+                painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 painter.drawPath(path);
             }
             run.clear();
         };
 
-        for (int index = 0; index < series.size(); ++index) {
-            if (!series.at(index)) {
-                flush();
+        for (const TimedSample &sample : series) {
+            if (sample.ms < oldest) {
                 continue;
             }
-            const double value = std::clamp(*series.at(index), 0.0, m_maximum);
-            const double x = plot.left() + index * step;
-            const double y = plot.bottom() - (value / m_maximum) * plot.height();
-            const QPointF point(x, y);
-            if (run.isEmpty()) {
-                run.append(point);
-            } else {
-                run.append(point);
+            if (hasPrevious && sample.ms - previousMs > threshold) {
+                flush();
             }
+            const double value = std::clamp(sample.value, 0.0, m_maximum);
+            const QPointF point(xOf(sample.ms), plot.bottom() - (value / m_maximum) * plot.height());
+            run.append(point);
             lastPoint = point;
             hasLastPoint = true;
+            previousMs = sample.ms;
+            hasPrevious = true;
         }
         flush();
 
@@ -193,4 +261,4 @@ void HistoryChart::paintEvent(QPaintEvent *)
     }
 }
 
-} // namespace tmog::ui
+} // namespace tmog

@@ -98,3 +98,69 @@ There is no `PRO` divider, no lock icon, and no paid or gated destination. Desti
 - **Expanded rail.** The reference has 11 visible destinations plus a Pro divider. This product exposes 15 free destinations, so the row pitch is 54 instead of 56 and the active pill is 52 high; every item stays visible at the reference window height without scrolling.
 - **Process table later.** The reference's top-process table and per-core CPU grid require providers that are not yet implemented. Those slots display real aggregate data rather than invented rows or cores.
 - **Platform chrome.** macOS gets the native menu; Windows and Linux hide the in-window menu bar and expose the same commands from the header menu button.
+
+## Redesign notes: all-free, no-overflow shell (second pass)
+
+Reference screenshots were re-examined from TEMP-only copies (never committed) to
+confirm functional structure. No reference pixels, colors, artwork, fonts, or icons
+were copied; the geometry below is a functional fit budget for our own components.
+
+### Acceptance requirements
+
+- ASR-1: The rail lists exactly the 15 owner-ordered destinations, all free, with no
+  Pro divider, lock, or paid tier.
+- ASR-2: Summary fits the viewport without scrolling at window heights >= 815 px at
+  100% text (reference 1800 x 1156 and laptop 1440 x 900); below that the existing
+  scroll area is the fallback, never clipped content. The memory composition bar
+  adds ~16 px on platforms with a complete taxonomy (macOS, Linux).
+- ASR-3: Window chrome stays native per platform (macOS traffic lights + native menu;
+  Windows/Linux host frame + header menu button) while content layout stays uniform.
+- ASR-4: Missing readings render as explicit states with history gaps, never zeros.
+
+### Summary fit budget (content height = window - 94 header - 38 status)
+
+| Band | Reference px | Stretch | Minimum px |
+| --- | --- | --- | --- |
+| Top row (gauges + CPU + pressure) | 480 | 480 | 260 |
+| Memory band | 260 | 260 | 140 |
+| Mini row 1 (Storage/Network/Processes) | 116 | 116 | 100 |
+| Mini row 2 (Pressure/CPU/Memory) | 116 | 116 | 100 |
+| Gaps + margins | 33 | fixed | 33 |
+
+Measured minimum stack is 661 px without the composition bar (260/140/105/105
+bands + 51 gaps/margins), ~677 px with it; windows >= 815 px tall show the whole
+page. Verified scrollbar-free at 1800x1156 (481/260/116/116), 1440x900
+(329/178/105/105) and 1200x800 (264/143/105/105). Band heights are assigned
+explicitly from the viewport height on every resize (SummaryPage::layoutBands);
+below the threshold the scroll area engages instead of clipping. Charts shrink
+first (minimums 100/100/60); cards never clip text rows.
+
+### Destination patterns (functional, our own components)
+
+- Summary: gauge strip, CPU history, top-process table, full-width memory band
+  with composition bar, six mini cards.
+- Performance: subsystem rail (rows with live value + detail) + detail card with a
+  large history, stats row, and snapshot panel.
+- Processes: tree/flat table with sort, filter, detail strip and identity-safe
+  actions (end, force kill, suspend/resume, priority) with confirmations.
+- Power & Frequency: system watts with domain rows, frequency with history,
+  battery charge/state/flow.
+- System Information: OS/CPU/memory/GPU inventory with a copyable summary.
+- Startup Apps: autostart inventory with enable/disable and scope display.
+- Connections: live TCP/UDP socket table (IPv4+IPv6) with state, owning
+  process, filter, listening/established counts, detail strip and copy actions.
+- Benchmarks: run/cancel toolbar with progress, results table, previous-runs
+  table, and a methodology card; failures state a reason, never a zero.
+- App History: per-application CPU time, average CPU, peak memory, run time
+  and last seen with filter, numeric sorting, detail strip and confirmed reset.
+- Users: active-sessions table (user, session, type, state, login time) and
+  local-accounts table (name, role, status, last logon) with shared filter.
+- Services: service table (name, description, state, startup, detail) with
+  Start/Stop/Restart actions, confirmations, permission-aware controls and a
+  Recent-actions audit strip.
+- Installed Apps: software table (name, version, publisher, size, installed
+  date, location) with total size, Uninstall action with confirmation and a
+  Recent-actions audit strip.
+- Remaining modules: measured header + table/cards + detail strip as each
+  provider lands; until then the free-module placeholder states the work as
+  planned.

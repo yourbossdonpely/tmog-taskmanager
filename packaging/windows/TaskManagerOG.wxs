@@ -13,6 +13,7 @@
              Description="Task Manager OG by Don PELY" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Task Manager OG by Don PELY is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="$(var.SourceDir)\app.ico" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
@@ -30,7 +31,8 @@
                 Name="Task Manager OG by Don PELY"
                 Description="Native system monitor"
                 Target="[INSTALLDIR]TaskManagerOG.exe"
-                WorkingDirectory="INSTALLDIR" />
+                WorkingDirectory="INSTALLDIR"
+                Icon="AppIcon" />
       <RemoveFolder Id="CleanUpShortCut" Directory="ApplicationProgramsFolder" On="uninstall" />
       <RegistryValue Root="HKCU"
                      Key="Software\Don PELY\Task Manager OG"

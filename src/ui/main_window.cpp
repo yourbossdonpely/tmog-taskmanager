@@ -6,11 +6,21 @@
 #include "ui/destination_page.h"
 #include "ui/icons.h"
 #include "ui/nav_delegate.h"
+#include "ui/app_history_page.h"
+#include "ui/benchmarks_page.h"
+#include "ui/connections_page.h"
 #include "ui/performance_page.h"
+#include "ui/processes_page.h"
+#include "ui/power_page.h"
+#include "ui/system_info_page.h"
 #include "ui/reading_style.h"
 #include "ui/settings_dialog.h"
+#include "ui/startup_page.h"
+#include "ui/installed_apps_page.h"
+#include "ui/services_page.h"
 #include "ui/summary_page.h"
 #include "ui/theme.h"
+#include "ui/users_page.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -76,6 +86,7 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
     , m_settings(settings)
 {
     setWindowTitle(tmog::productName());
+    setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     resize(1800, 1156);
     setMinimumSize(1200, 760);
 
@@ -85,7 +96,7 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
     buildMenus();
     buildStatusBar();
 
-    m_themeId = m_settings.getString(QStringLiteral("appearance/theme"), QStringLiteral("dark"));
+    m_themeId = m_settings.getString(QStringLiteral("appearance/theme"), QStringLiteral("gold"));
     m_textScale = qBound(100, m_settings.getInt(QStringLiteral("appearance/text_scale"), 100), 200);
     applyAppearance(m_themeId, m_textScale);
 
@@ -318,6 +329,29 @@ void MainWindow::buildPageHeader()
     layout->addStretch();
 
 #ifndef Q_OS_MACOS
+    m_themeButton = new QToolButton(m_pageHeader);
+    m_themeButton->setObjectName(QStringLiteral("HeaderMenuButton"));
+    m_themeButton->setToolTip(QStringLiteral("Switch theme"));
+    m_themeButton->setIcon(makeLineIcon(QStringLiteral("colors"),
+                                        themeById(QStringLiteral("dark")).textMuted));
+    m_themeButton->setIconSize(QSize(18, 18));
+    m_themeButton->setFixedSize(28, 28);
+    connect(m_themeButton, &QToolButton::clicked, this, [this]() {
+        if (!m_themeButton) {
+            return;
+        }
+        QMenu menu(this);
+        for (const auto &theme : themes()) {
+            auto *action = menu.addAction(theme.name);
+            action->setCheckable(true);
+            action->setChecked(theme.id == m_themeId);
+            connect(action, &QAction::triggered, this, [this, id = theme.id]() {
+                applyAppearance(id, m_textScale);
+            });
+        }
+        menu.exec(m_themeButton->mapToGlobal(QPoint(0, m_themeButton->height() + 4)));
+    });
+    layout->addWidget(m_themeButton, 0, Qt::AlignVCenter);
     m_menuButton = new QToolButton(m_pageHeader);
     m_menuButton->setObjectName(QStringLiteral("HeaderMenuButton"));
     m_menuButton->setToolTip(QStringLiteral("Application menu"));
@@ -354,6 +388,48 @@ void MainWindow::buildPages()
         } else if (destination.id == QStringLiteral("performance")) {
             m_performancePage = new PerformancePage(m_pages);
             m_pages->addWidget(m_performancePage);
+        } else if (destination.id == QStringLiteral("processes")) {
+            m_processesPage = new ProcessesPage(m_pages);
+            m_pages->addWidget(m_processesPage);
+        } else if (destination.id == QStringLiteral("power-freq")) {
+            m_powerPage = new PowerPage(m_pages);
+            m_pages->addWidget(m_powerPage);
+        } else if (destination.id == QStringLiteral("system-info")) {
+            m_systemInfoPage = new SystemInfoPage(m_pages);
+            m_pages->addWidget(m_systemInfoPage);
+        } else if (destination.id == QStringLiteral("startup-apps")) {
+            m_startupPage = new StartupPage(m_pages);
+            m_pages->addWidget(m_startupPage);
+        } else if (destination.id == QStringLiteral("connections")) {
+            m_connectionsPage = new ConnectionsPage(m_pages);
+            m_pages->addWidget(m_connectionsPage);
+        } else if (destination.id == QStringLiteral("installed-apps")) {
+            m_installedAppsPage = new InstalledAppsPage(m_pages);
+            m_pages->addWidget(m_installedAppsPage);
+            connect(m_installedAppsPage, &InstalledAppsPage::appsChanged, this, [this]() {
+                m_sampler.resetAppsCache();
+                sampleNow();
+            });
+        } else if (destination.id == QStringLiteral("services")) {
+            m_servicesPage = new ServicesPage(m_pages);
+            m_pages->addWidget(m_servicesPage);
+            connect(m_servicesPage, &ServicesPage::servicesChanged, this, [this]() {
+                m_sampler.resetServicesCache();
+                sampleNow();
+            });
+        } else if (destination.id == QStringLiteral("users")) {
+            m_usersPage = new UsersPage(m_pages);
+            m_pages->addWidget(m_usersPage);
+        } else if (destination.id == QStringLiteral("app-history")) {
+            m_appHistoryPage = new AppHistoryPage(m_pages);
+            m_pages->addWidget(m_appHistoryPage);
+            connect(m_appHistoryPage, &AppHistoryPage::resetRequested, this, [this]() {
+                m_sampler.resetAppHistory();
+                sampleNow();
+            });
+        } else if (destination.id == QStringLiteral("benchmarks")) {
+            m_benchmarksPage = new BenchmarksPage(m_pages);
+            m_pages->addWidget(m_benchmarksPage);
         } else {
             m_pages->addWidget(new DestinationPage(destination.title,
                                                    destination.note,
@@ -438,16 +514,19 @@ void MainWindow::buildStatusBar()
 
     m_statusLeft = new QLabel(QStringLiteral("Starting measurement providers…"), this);
     m_statusLeft->setObjectName(QStringLiteral("StatusText"));
-    m_statusRight = new QLabel(tmog::versionLine(), this);
-    m_statusRight->setObjectName(QStringLiteral("StatusText"));
+    m_versionLabel = new QLabel(QStringLiteral("v") + tmog::version(), this);
+    m_versionLabel->setObjectName(QStringLiteral("StatusText"));
+    statusBar()->addWidget(m_versionLabel, 0);
     statusBar()->addWidget(m_statusDot, 0);
     statusBar()->addWidget(m_statusLeft, 1);
-    statusBar()->addPermanentWidget(m_statusRight);
 }
 
 void MainWindow::sampleNow()
 {
-    if (!m_summaryPage || !m_performancePage) {
+    if (!m_summaryPage || !m_performancePage || !m_processesPage || !m_powerPage
+        || !m_systemInfoPage || !m_startupPage || !m_connectionsPage
+        || !m_benchmarksPage || !m_appHistoryPage || !m_usersPage
+        || !m_servicesPage || !m_installedAppsPage) {
         return;
     }
 
@@ -455,6 +534,16 @@ void MainWindow::sampleNow()
     m_hasSnapshot = true;
     m_summaryPage->apply(m_lastSnapshot);
     m_performancePage->apply(m_lastSnapshot);
+    m_processesPage->apply(m_lastSnapshot);
+    m_powerPage->apply(m_lastSnapshot);
+    m_systemInfoPage->apply(m_lastSnapshot);
+    m_startupPage->apply(m_lastSnapshot);
+    m_connectionsPage->apply(m_lastSnapshot);
+    m_benchmarksPage->apply(m_lastSnapshot);
+    m_appHistoryPage->apply(m_lastSnapshot);
+    m_usersPage->apply(m_lastSnapshot);
+    m_servicesPage->apply(m_lastSnapshot);
+    m_installedAppsPage->apply(m_lastSnapshot);
     updateProviderStatus(m_lastSnapshot);
 }
 
@@ -613,6 +702,9 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
     if (m_menuButton) {
         m_menuButton->setIcon(makeLineIcon(QStringLiteral("menu"), activeTheme.textMuted));
     }
+    if (m_themeButton) {
+        m_themeButton->setIcon(makeLineIcon(QStringLiteral("colors"), activeTheme.textMuted));
+    }
     for (QPushButton *button : findChildren<QPushButton *>(QStringLiteral("FooterButton"))) {
         button->setIcon(makeLineIcon(button->property("iconKey").toString(),
                                      activeTheme.textMuted));
@@ -622,6 +714,36 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
     }
     if (m_performancePage) {
         m_performancePage->setTheme(activeTheme);
+    }
+    if (m_processesPage) {
+        m_processesPage->setTheme(activeTheme);
+    }
+    if (m_powerPage) {
+        m_powerPage->setTheme(activeTheme);
+    }
+    if (m_systemInfoPage) {
+        m_systemInfoPage->setTheme(activeTheme);
+    }
+    if (m_startupPage) {
+        m_startupPage->setTheme(activeTheme);
+    }
+    if (m_connectionsPage) {
+        m_connectionsPage->setTheme(activeTheme);
+    }
+    if (m_benchmarksPage) {
+        m_benchmarksPage->setTheme(activeTheme);
+    }
+    if (m_appHistoryPage) {
+        m_appHistoryPage->setTheme(activeTheme);
+    }
+    if (m_usersPage) {
+        m_usersPage->setTheme(activeTheme);
+    }
+    if (m_servicesPage) {
+        m_servicesPage->setTheme(activeTheme);
+    }
+    if (m_installedAppsPage) {
+        m_installedAppsPage->setTheme(activeTheme);
     }
     if (m_statusLeft) {
         if (m_hasSnapshot) {

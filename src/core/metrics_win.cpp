@@ -7,6 +7,9 @@
 
 #include "core/metrics_internal.h"
 
+#include <QDateTime>
+#include <QSet>
+#include <QThread>
 #include <QString>
 
 #include <winsock2.h>
@@ -16,6 +19,16 @@
 #include <netioapi.h>
 #include <pdh.h>
 #include <pdhmsg.h>
+#include <dxgi.h>
+#include <psapi.h>
+#include <lmaccess.h>
+#include <lmapibuf.h>
+#include <lmerr.h>
+#include <winsvc.h>
+#include <wtsapi32.h>
+
+#include <cstring>
+#include <vector>
 #include <tlhelp32.h>
 
 namespace tmog::detail {
@@ -81,7 +94,9 @@ void readProcessPressure(MetricsSnapshot &snapshot)
         entry.dwSize = sizeof(entry);
         if (Process32FirstW(processes, &entry)) {
             do {
-                ++processCount;
+                if (entry.th32ProcessID != 0) {
+                    ++processCount;
+                }
             } while (Process32NextW(processes, &entry));
             processCountAvailable = true;
         }
@@ -142,6 +157,740 @@ void readProcessPressure(MetricsSnapshot &snapshot)
         queueLength / static_cast<double>(cpus), detail);
 }
 
+void readProcesses(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    const qint64 wallMs = steadyMs();
+    const double cpuDivisor = qMax(1, QThread::idealThreadCount());
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snap, &entry)) {
+        do {
+            if (entry.th32ProcessID == 0) {
+                continue;
+            }
+            ProcessInfo info;
+            info.pid = entry.th32ProcessID;
+            info.ppid = entry.th32ParentProcessID;
+            info.name = QString::fromWCharArray(entry.szExeFile);
+            info.threads = static_cast<int>(entry.cntThreads);
+            HANDLE process = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (process) {
+                FILETIME creation{};
+                FILETIME exitTime{};
+                FILETIME kernel{};
+                FILETIME user{};
+                PROCESS_MEMORY_COUNTERS counters{};
+                if (GetProcessTimes(process, &creation, &exitTime, &kernel, &user)
+                    && GetProcessMemoryInfo(process, &counters, sizeof(counters))) {
+                    info.startToken = fileTimeValue(creation);
+                    info.startWallMs = static_cast<qint64>(info.startToken / 10000ULL - 11644473600000ULL);
+                    info.rssBytes = counters.WorkingSetSize;
+                    info.cpuTimeMs =
+                        (fileTimeValue(kernel) + fileTimeValue(user)) / 10000ULL;
+                    if (const auto percent = state.cpuTracker.update(
+                            info.pid,
+                            info.startToken,
+                            (fileTimeValue(kernel) + fileTimeValue(user)) / 10000ULL,
+                            wallMs)) {
+                        info.cpuPercent = *percent / cpuDivisor;
+                    }
+                }
+                CloseHandle(process);
+            }
+            snapshot.processes.append(info);
+        } while (Process32NextW(snap, &entry));
+    }
+    CloseHandle(snap);
+}
+
+void readFrequency(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    if (!state.pdhFreqQuery || !state.pdhFreqCounter) {
+        HQUERY query = nullptr;
+        HCOUNTER counter = nullptr;
+        if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS || !query
+            || PdhAddEnglishCounterW(query,
+                                      L"\\Processor Information(*)\\Processor Frequency",
+                                      0,
+                                      &counter)
+                    != ERROR_SUCCESS
+            || !counter) {
+            if (query) {
+                PdhCloseQuery(query);
+            }
+            const QString reason = QStringLiteral("Frequency counter unavailable");
+            snapshot.frequency.averageMHz = Reading::unavailable(reason);
+            snapshot.frequency.maxMHz = Reading::unavailable(reason);
+            return;
+        }
+        state.pdhFreqQuery = query;
+        state.pdhFreqCounter = counter;
+    }
+    if (PdhCollectQueryData(static_cast<HQUERY>(state.pdhFreqQuery)) != ERROR_SUCCESS) {
+        const QString reason = QStringLiteral("Frequency sample failed");
+        snapshot.frequency.averageMHz = Reading::unavailable(reason);
+        snapshot.frequency.maxMHz = Reading::unavailable(reason);
+        return;
+    }
+    if (!state.pdhFreqPrimed) {
+        state.pdhFreqPrimed = true;
+        const Reading pending = Reading::pending(QStringLiteral("Collecting first frequency sample"));
+        snapshot.frequency.averageMHz = pending;
+        snapshot.frequency.maxMHz = pending;
+        return;
+    }
+    DWORD bufferSize = 0;
+    DWORD itemCount = 0;
+    PdhGetFormattedCounterArrayW(static_cast<HCOUNTER>(state.pdhFreqCounter),
+                                 PDH_FMT_DOUBLE,
+                                 &bufferSize,
+                                 &itemCount,
+                                 nullptr);
+    if (bufferSize == 0) {
+        const QString reason = QStringLiteral("Frequency read failed");
+        snapshot.frequency.averageMHz = Reading::unavailable(reason);
+        snapshot.frequency.maxMHz = Reading::unavailable(reason);
+        return;
+    }
+    std::vector<BYTE> buffer(bufferSize);
+    if (PdhGetFormattedCounterArrayW(static_cast<HCOUNTER>(state.pdhFreqCounter),
+                                     PDH_FMT_DOUBLE,
+                                     &bufferSize,
+                                     &itemCount,
+                                     reinterpret_cast<PPDH_FMT_COUNTERVALUE_ITEM_W>(buffer.data()))
+        != ERROR_SUCCESS) {
+        const QString reason = QStringLiteral("Frequency read failed");
+        snapshot.frequency.averageMHz = Reading::unavailable(reason);
+        snapshot.frequency.maxMHz = Reading::unavailable(reason);
+        return;
+    }
+    double total = 0.0;
+    double maxMhz = 0.0;
+    quint64 cores = 0;
+    const auto *items = reinterpret_cast<const PDH_FMT_COUNTERVALUE_ITEM_W *>(buffer.data());
+    for (DWORD i = 0; i < itemCount; ++i) {
+        if (items[i].FmtValue.CStatus != ERROR_SUCCESS) {
+            continue;
+        }
+        // Aggregate instances (_Total plus one per NUMA node, case varies).
+        if (QString::fromWCharArray(items[i].szName).contains(QStringLiteral("_total"),
+                                                              Qt::CaseInsensitive)) {
+            continue;
+        }
+        total += items[i].FmtValue.doubleValue;
+        maxMhz = qMax(maxMhz, items[i].FmtValue.doubleValue);
+        ++cores;
+    }
+    if (cores == 0) {
+        const QString reason = QStringLiteral("No processor instances");
+        snapshot.frequency.averageMHz = Reading::unavailable(reason);
+        snapshot.frequency.maxMHz = Reading::unavailable(reason);
+        return;
+    }
+    snapshot.frequency.coresSampled = cores;
+    snapshot.frequency.averageMHz = Reading::available(
+        total / cores, QStringLiteral("%1 logical processors").arg(cores));
+    snapshot.frequency.maxMHz = Reading::available(maxMhz, QStringLiteral("Fastest core"));
+}
+
+void readBattery(MetricsSnapshot &snapshot)
+{
+    SYSTEM_POWER_STATUS status{};
+    if (!GetSystemPowerStatus(&status)) {
+        snapshot.power.batteryPercent =
+            Reading::unavailable(QStringLiteral("Battery status unavailable"));
+        return;
+    }
+    if (status.BatteryFlag == 128 || status.BatteryFlag == 255) {
+        snapshot.power.batteryPercent = Reading::unavailable(QStringLiteral("No battery"));
+        snapshot.power.batteryState = QStringLiteral("No battery");
+        return;
+    }
+    if (status.BatteryFlag & 8) {
+        snapshot.power.batteryState = QStringLiteral("Charging");
+    } else if (status.ACLineStatus == 1) {
+        snapshot.power.batteryState = QStringLiteral("AC Power");
+    } else if (status.ACLineStatus == 0) {
+        snapshot.power.batteryState = QStringLiteral("On battery");
+    }
+    if (status.BatteryLifePercent > 100) {
+        snapshot.power.batteryPercent =
+            Reading::unavailable(QStringLiteral("Battery level unknown"));
+        return;
+    }
+    snapshot.power.batteryPercent = Reading::available(
+        status.BatteryLifePercent,
+        snapshot.power.batteryState.isEmpty() ? QStringLiteral("Battery")
+                                              : snapshot.power.batteryState);
+}
+
+QString winTcpStateName(DWORD state)
+{
+    switch (state) {
+    case MIB_TCP_STATE_CLOSED:
+        return QStringLiteral("CLOSED");
+    case MIB_TCP_STATE_LISTEN:
+        return QStringLiteral("LISTEN");
+    case MIB_TCP_STATE_SYN_SENT:
+        return QStringLiteral("SYN_SENT");
+    case MIB_TCP_STATE_SYN_RCVD:
+        return QStringLiteral("SYN_RECEIVED");
+    case MIB_TCP_STATE_ESTAB:
+        return QStringLiteral("ESTABLISHED");
+    case MIB_TCP_STATE_FIN_WAIT1:
+        return QStringLiteral("FIN_WAIT1");
+    case MIB_TCP_STATE_FIN_WAIT2:
+        return QStringLiteral("FIN_WAIT2");
+    case MIB_TCP_STATE_CLOSE_WAIT:
+        return QStringLiteral("CLOSE_WAIT");
+    case MIB_TCP_STATE_CLOSING:
+        return QStringLiteral("CLOSING");
+    case MIB_TCP_STATE_LAST_ACK:
+        return QStringLiteral("LAST_ACK");
+    case MIB_TCP_STATE_TIME_WAIT:
+        return QStringLiteral("TIME_WAIT");
+    case MIB_TCP_STATE_DELETE_TCB:
+        return QStringLiteral("DELETE_TCB");
+    default:
+        return QStringLiteral("UNKNOWN");
+    }
+}
+
+QString querySessionString(DWORD sessionId, WTS_INFO_CLASS infoClass)
+{
+    LPWSTR buffer = nullptr;
+    DWORD bytes = 0;
+    QString value;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,
+                                    sessionId,
+                                    infoClass,
+                                    &buffer,
+                                    &bytes)
+        && buffer != nullptr) {
+        value = QString::fromWCharArray(buffer);
+    }
+    if (buffer != nullptr) {
+        WTSFreeMemory(buffer);
+    }
+    return value;
+}
+
+qint64 querySessionLogonMs(DWORD sessionId)
+{
+    // Note: the WTSLogonTime info class fails with ERROR_NOT_SUPPORTED on
+    // current Windows; the session info extension carries the logon time.
+    LPWSTR buffer = nullptr;
+    DWORD bytes = 0;
+    qint64 result = 0;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,
+                                    sessionId,
+                                    WTSSessionInfoEx,
+                                    &buffer,
+                                    &bytes)
+        && buffer != nullptr && bytes >= sizeof(WTSINFOEXW)) {
+        const auto *info = reinterpret_cast<WTSINFOEXW *>(buffer);
+        if (info->Level == 1) {
+            const LONGLONG ft = info->Data.WTSInfoExLevel1.LogonTime.QuadPart;
+            if (ft > 0) {
+                const quint64 value = static_cast<quint64>(ft);
+                if (value >= 116444736000000000ULL) {
+                    result = static_cast<qint64>(value / 10000ULL - 11644473600000ULL);
+                }
+            }
+        }
+    }
+    if (buffer != nullptr) {
+        WTSFreeMemory(buffer);
+    }
+    return result;
+}
+
+int querySessionProtocol(DWORD sessionId)
+{
+    LPWSTR buffer = nullptr;
+    DWORD bytes = 0;
+    int result = -1;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,
+                                    sessionId,
+                                    WTSClientProtocolType,
+                                    &buffer,
+                                    &bytes)
+        && buffer != nullptr && bytes >= sizeof(USHORT)) {
+        result = *reinterpret_cast<USHORT *>(buffer);
+    }
+    if (buffer != nullptr) {
+        WTSFreeMemory(buffer);
+    }
+    return result;
+}
+
+QString wtsStateName(WTS_CONNECTSTATE_CLASS state)
+{
+    switch (state) {
+    case WTSActive:
+        return QStringLiteral("Active");
+    case WTSConnected:
+        return QStringLiteral("Connected");
+    case WTSConnectQuery:
+        return QStringLiteral("Connect query");
+    case WTSShadow:
+        return QStringLiteral("Shadow");
+    case WTSDisconnected:
+        return QStringLiteral("Disconnected");
+    case WTSIdle:
+        return QStringLiteral("Idle");
+    case WTSListen:
+        return QStringLiteral("Listen");
+    case WTSReset:
+        return QStringLiteral("Reset");
+    case WTSDown:
+        return QStringLiteral("Down");
+    case WTSInit:
+        return QStringLiteral("Init");
+    default:
+        return QStringLiteral("Unknown");
+    }
+}
+
+QString protocolTypeName(int protocol)
+{
+    switch (protocol) {
+    case 0:
+        return QStringLiteral("Console");
+    case 1:
+        return QStringLiteral("Remote (ICA)");
+    case 2:
+        return QStringLiteral("Remote Desktop");
+    case -1:
+        return QStringLiteral("Unknown");
+    default:
+        return QStringLiteral("Remote");
+    }
+}
+
+void readSessions(MetricsSnapshot &snapshot)
+{
+    WTS_SESSION_INFOW *infos = nullptr;
+    DWORD count = 0;
+    if (!WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &infos, &count)) {
+        snapshot.sessionsError = QStringLiteral("Could not enumerate sessions (WTS error %1)")
+                                     .arg(GetLastError());
+        return;
+    }
+    for (DWORD i = 0; i < count; ++i) {
+        const QString user = querySessionString(infos[i].SessionId, WTSUserName);
+        if (user.isEmpty()) {
+            continue; // listener and tear-down pseudo-sessions name no user
+        }
+        SessionInfo session;
+        session.user = user;
+        session.sessionName = infos[i].pWinStationName != nullptr
+            ? QString::fromWCharArray(infos[i].pWinStationName)
+            : QString();
+        session.state = wtsStateName(infos[i].State);
+        session.domain = querySessionString(infos[i].SessionId, WTSDomainName);
+        session.loginWallMs = querySessionLogonMs(infos[i].SessionId);
+        session.sessionType = protocolTypeName(querySessionProtocol(infos[i].SessionId));
+        snapshot.sessions.append(session);
+    }
+    WTSFreeMemory(infos);
+}
+
+QVector<UserInfo> enumerateUsersWin(QString &error)
+{
+    QVector<UserInfo> out;
+    DWORD resume = 0;
+    NET_API_STATUS status = NERR_Success;
+    do {
+        LPBYTE buffer = nullptr;
+        DWORD read = 0;
+        DWORD total = 0;
+        // Note: the SDK declares this Unicode-only API undecorated; there
+        // is no NetUserEnumW identifier.
+        status = NetUserEnum(nullptr,
+                             2,
+                             FILTER_NORMAL_ACCOUNT,
+                             &buffer,
+                             MAX_PREFERRED_LENGTH,
+                             &read,
+                             &total,
+                             &resume);
+        if (status != NERR_Success && status != ERROR_MORE_DATA) {
+            if (buffer != nullptr) {
+                NetApiBufferFree(buffer);
+            }
+            error = status == ERROR_ACCESS_DENIED
+                ? QStringLiteral("Access denied listing local accounts")
+                : QStringLiteral("Could not list local accounts (error %1)").arg(status);
+            return out;
+        }
+        const auto *users = reinterpret_cast<USER_INFO_2 *>(buffer);
+        for (DWORD i = 0; i < read; ++i) {
+            UserInfo info;
+            info.name = QString::fromWCharArray(users[i].usri2_name);
+            if (users[i].usri2_full_name != nullptr) {
+                info.fullName = QString::fromWCharArray(users[i].usri2_full_name);
+            }
+            switch (users[i].usri2_priv) {
+            case USER_PRIV_ADMIN:
+                info.idText = QStringLiteral("Administrator");
+                info.idSort = 2;
+                break;
+            case USER_PRIV_USER:
+                info.idText = QStringLiteral("User");
+                info.idSort = 1;
+                break;
+            case USER_PRIV_GUEST:
+                info.idText = QStringLiteral("Guest");
+                info.idSort = 0;
+                break;
+            default:
+                info.idText = QStringLiteral("Unknown");
+                info.idSort = -1;
+                break;
+            }
+            const bool disabled = (users[i].usri2_flags & UF_ACCOUNTDISABLE) != 0;
+            info.status = disabled ? QStringLiteral("Disabled") : QStringLiteral("Enabled");
+            info.statusRank = disabled ? 0 : 1;
+            if (users[i].usri2_last_logon > 0) {
+                info.lastLogonWallMs =
+                    static_cast<qint64>(users[i].usri2_last_logon) * 1000;
+            }
+            if (users[i].usri2_comment != nullptr) {
+                info.detail = QString::fromWCharArray(users[i].usri2_comment);
+            }
+            out.append(info);
+        }
+        NetApiBufferFree(buffer);
+    } while (status == ERROR_MORE_DATA);
+    return out;
+}
+
+struct WinServiceConfig
+{
+    int startType = -1;
+    bool delayed = false;
+    QString account;
+    bool queried = false;
+};
+
+WinServiceConfig queryServiceConfig(SC_HANDLE manager, LPCWSTR name)
+{
+    WinServiceConfig config;
+    SC_HANDLE service =
+        OpenServiceW(manager, name, SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS);
+    if (!service) {
+        return config;
+    }
+    DWORD needed = 0;
+    QueryServiceConfigW(service, nullptr, 0, &needed);
+    if (needed > 0) {
+        std::vector<BYTE> buffer(needed);
+        auto *cfg = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data());
+        DWORD actual = 0;
+        if (QueryServiceConfigW(service, cfg, needed, &actual)) {
+            config.startType = static_cast<int>(cfg->dwStartType);
+            if (cfg->lpServiceStartName) {
+                config.account = QString::fromWCharArray(cfg->lpServiceStartName);
+            }
+            config.queried = true;
+        }
+    }
+    SERVICE_DELAYED_AUTO_START_INFO delayed{};
+    DWORD bytes = 0;
+    if (QueryServiceConfig2W(service,
+                             SERVICE_CONFIG_DELAYED_AUTO_START_INFO,
+                             reinterpret_cast<LPBYTE>(&delayed),
+                             sizeof(delayed),
+                             &bytes)) {
+        config.delayed = delayed.fDelayedAutostart != FALSE;
+    }
+    CloseServiceHandle(service);
+    return config;
+}
+
+QString regString(HKEY key, LPCWSTR valueName)
+{
+    DWORD type = 0;
+    DWORD size = 0;
+    if (RegQueryValueExW(key, valueName, nullptr, &type, nullptr, &size) != ERROR_SUCCESS
+        || (type != REG_SZ && type != REG_EXPAND_SZ) || size == 0) {
+        return {};
+    }
+    std::vector<wchar_t> buffer(size / sizeof(wchar_t) + 1, L'\0');
+    DWORD actual = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+    if (RegQueryValueExW(key,
+                         valueName,
+                         nullptr,
+                         nullptr,
+                         reinterpret_cast<LPBYTE>(buffer.data()),
+                         &actual)
+        != ERROR_SUCCESS) {
+        return {};
+    }
+    return QString::fromWCharArray(buffer.data()).trimmed();
+}
+
+bool regDword(HKEY key, LPCWSTR valueName, DWORD &value)
+{
+    DWORD type = 0;
+    DWORD data = 0;
+    DWORD size = sizeof(data);
+    if (RegQueryValueExW(key,
+                         valueName,
+                         nullptr,
+                         &type,
+                         reinterpret_cast<LPBYTE>(&data),
+                         &size)
+            != ERROR_SUCCESS
+        || type != REG_DWORD) {
+        return false;
+    }
+    value = data;
+    return true;
+}
+
+void readUninstallKey(HKEY root,
+                        LPCWSTR subkey,
+                        REGSAM view,
+                        QVector<InstalledApp> &out,
+                        QSet<QString> &seen)
+{
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(root, subkey, 0, KEY_READ | view, &key) != ERROR_SUCCESS) {
+        return;
+    }
+    DWORD index = 0;
+    wchar_t name[256];
+    while (true) {
+        DWORD nameLen = 256;
+        if (RegEnumKeyExW(key, index, name, &nameLen, nullptr, nullptr, nullptr, nullptr)
+            != ERROR_SUCCESS) {
+            break;
+        }
+        ++index;
+        HKEY sub = nullptr;
+        if (RegOpenKeyExW(key, name, 0, KEY_READ | view, &sub) != ERROR_SUCCESS) {
+            continue;
+        }
+        // Mirror the Settings app: skip nameless keys, hidden system
+        // components, and child patch entries.
+        const QString displayName = regString(sub, L"DisplayName");
+        DWORD systemComponent = 0;
+        regDword(sub, L"SystemComponent", systemComponent);
+        const QString parentKey = regString(sub, L"ParentKeyName");
+        if (!displayName.isEmpty() && systemComponent == 0 && parentKey.isEmpty()) {
+            InstalledApp app;
+            app.name = displayName;
+            app.version = regString(sub, L"DisplayVersion");
+            app.publisher = regString(sub, L"Publisher");
+            // Registry views overlap (the HKCU 32-bit view mirrors the
+            // 64-bit one): collapse exact duplicates, keep first occurrence.
+            const QString fingerprint =
+                app.name.toLower() + QLatin1Char('\n') + app.version.toLower()
+                + QLatin1Char('\n') + app.publisher.toLower();
+            if (seen.contains(fingerprint)) {
+                RegCloseKey(sub);
+                continue;
+            }
+            seen.insert(fingerprint);
+            DWORD estimatedKb = 0;
+            if (regDword(sub, L"EstimatedSize", estimatedKb)) {
+                app.sizeBytes = static_cast<quint64>(estimatedKb) * 1024ULL;
+                app.sizeKnown = true;
+            }
+            app.installDate = formatInstallDate(regString(sub, L"InstallDate"));
+            app.location = regString(sub, L"InstallLocation");
+            const QString uninstall = regString(sub, L"UninstallString");
+            app.canUninstall = !uninstall.isEmpty();
+            if (app.canUninstall) {
+                app.uninstallToken = QStringLiteral("win:") + uninstall;
+            }
+            out.append(app);
+        }
+        RegCloseKey(sub);
+    }
+    RegCloseKey(key);
+}
+
+void readConnections(MetricsSnapshot &snapshot)
+{
+    QVector<ConnectionInfo> out;
+    DWORD size = 0;
+    GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0);
+    if (size > 0) {
+        std::vector<BYTE> buffer(size);
+        auto *table = reinterpret_cast<PMIB_TCPTABLE_OWNER_PID>(buffer.data());
+        if (GetExtendedTcpTable(table, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0)
+            == NO_ERROR) {
+            for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                const auto &row = table->table[i];
+                ConnectionInfo info;
+                info.protocol = QStringLiteral("TCP");
+                info.localAddress = formatIpv4AddressFromWire(row.dwLocalAddr);
+                info.localPort = ntohs(static_cast<u_short>(row.dwLocalPort));
+                if (row.dwRemoteAddr != 0 || row.dwRemotePort != 0) {
+                    info.remoteAddress = formatIpv4AddressFromWire(row.dwRemoteAddr);
+                    info.remotePort = ntohs(static_cast<u_short>(row.dwRemotePort));
+                }
+                info.state = winTcpStateName(row.dwState);
+                info.pid = row.dwOwningPid;
+                out.append(info);
+            }
+        }
+    }
+    size = 0;
+    GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET6, TCP_TABLE_OWNER_PID_ALL, 0);
+    if (size > 0) {
+        std::vector<BYTE> buffer(size);
+        auto *table = reinterpret_cast<PMIB_TCP6TABLE_OWNER_PID>(buffer.data());
+        if (GetExtendedTcpTable(table, &size, FALSE, AF_INET6, TCP_TABLE_OWNER_PID_ALL, 0)
+            == NO_ERROR) {
+            for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                const auto &row = table->table[i];
+                ConnectionInfo info;
+                info.protocol = QStringLiteral("TCP");
+                info.localAddress = formatIpv6Address(
+                    QByteArray(reinterpret_cast<const char *>(row.ucLocalAddr), 16));
+                if (row.dwLocalScopeId != 0) {
+                    info.localAddress += QStringLiteral("%1").arg(row.dwLocalScopeId);
+                }
+                info.localPort = ntohs(static_cast<u_short>(row.dwLocalPort));
+                info.state = winTcpStateName(row.dwState);
+                info.pid = row.dwOwningPid;
+                out.append(info);
+            }
+        }
+    }
+    size = 0;
+    GetExtendedUdpTable(nullptr, &size, FALSE, AF_INET, UDP_TABLE_OWNER_PID, 0);
+    if (size > 0) {
+        std::vector<BYTE> buffer(size);
+        auto *table = reinterpret_cast<PMIB_UDPTABLE_OWNER_PID>(buffer.data());
+        if (GetExtendedUdpTable(table, &size, FALSE, AF_INET, UDP_TABLE_OWNER_PID, 0) == NO_ERROR) {
+            for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                const auto &row = table->table[i];
+                ConnectionInfo info;
+                info.protocol = QStringLiteral("UDP");
+                info.localAddress = formatIpv4AddressFromWire(row.dwLocalAddr);
+                info.localPort = ntohs(static_cast<u_short>(row.dwLocalPort));
+                info.pid = row.dwOwningPid;
+                out.append(info);
+            }
+        }
+    }
+    size = 0;
+    GetExtendedUdpTable(nullptr, &size, FALSE, AF_INET6, UDP_TABLE_OWNER_PID, 0);
+    if (size > 0) {
+        std::vector<BYTE> buffer(size);
+        auto *table = reinterpret_cast<PMIB_UDP6TABLE_OWNER_PID>(buffer.data());
+        if (GetExtendedUdpTable(table, &size, FALSE, AF_INET6, UDP_TABLE_OWNER_PID, 0) == NO_ERROR) {
+            for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                const auto &row = table->table[i];
+                ConnectionInfo info;
+                info.protocol = QStringLiteral("UDP");
+                info.localAddress = formatIpv6Address(
+                    QByteArray(reinterpret_cast<const char *>(row.ucLocalAddr), 16));
+                if (row.dwLocalScopeId != 0) {
+                    info.localAddress += QStringLiteral("%1").arg(row.dwLocalScopeId);
+                }
+                info.localPort = ntohs(static_cast<u_short>(row.dwLocalPort));
+                info.pid = row.dwOwningPid;
+                out.append(info);
+            }
+        }
+    }
+    snapshot.connections = out;
+}
+
+void readSystemInfo(MetricsSnapshot &snapshot)
+{
+    WCHAR brand[256] = {};
+    DWORD brandSize = sizeof(brand);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE,
+                     L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                     L"ProcessorNameString",
+                     RRF_RT_REG_SZ,
+                     nullptr,
+                     brand,
+                     &brandSize)
+        == ERROR_SUCCESS) {
+        snapshot.systemInfo.cpu.model = QString::fromWCharArray(brand).trimmed();
+    }
+    DWORD topologySize = 0;
+    GetLogicalProcessorInformation(nullptr, &topologySize);
+    if (topologySize > 0) {
+        std::vector<BYTE> buffer(topologySize);
+        auto *infos = reinterpret_cast<SYSTEM_LOGICAL_PROCESSOR_INFORMATION *>(buffer.data());
+        DWORD count = 0;
+        if (GetLogicalProcessorInformation(infos, &topologySize)) {
+            count = topologySize / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION);
+        }
+        quint32 packages = 0;
+        quint32 cores = 0;
+        for (DWORD i = 0; i < count; ++i) {
+            if (infos[i].Relationship == RelationProcessorPackage) {
+                ++packages;
+            } else if (infos[i].Relationship == RelationProcessorCore) {
+                ++cores;
+            }
+        }
+        const DWORD logical = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        if (cores > 0) {
+            snapshot.systemInfo.cpu.physical = cores;
+        }
+        if (logical > 0) {
+            snapshot.systemInfo.cpu.logical = logical;
+        }
+        if (packages > 0 && cores > 0 && logical > 0) {
+            snapshot.systemInfo.cpu.topology =
+                QStringLiteral("%1 package%2 · SMT %3")
+                    .arg(packages)
+                    .arg(packages == 1 ? QString() : QStringLiteral("s"))
+                    .arg(logical > cores ? QStringLiteral("on") : QStringLiteral("off"));
+        }
+    }
+    const quint64 tickMs = GetTickCount64();
+    snapshot.uptimeSeconds = tickMs / 1000ULL;
+    snapshot.bootWallMs = QDateTime::currentMSecsSinceEpoch() - static_cast<qint64>(tickMs);
+    PERFORMANCE_INFORMATION performance{};
+    performance.cb = sizeof(performance);
+    if (GetPerformanceInfo(&performance, sizeof(performance))
+        && performance.CommitLimit > performance.PhysicalTotal) {
+        snapshot.systemInfo.swapTotal =
+            (performance.CommitLimit - performance.PhysicalTotal) * performance.PageSize;
+    }
+    IDXGIFactory1 *factory = nullptr;
+    if (CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&factory)) == S_OK
+        && factory) {
+        for (UINT i = 0;; ++i) {
+            IDXGIAdapter1 *adapter = nullptr;
+            if (factory->EnumAdapters1(i, &adapter) != S_OK || !adapter) {
+                break;
+            }
+            DXGI_ADAPTER_DESC1 desc{};
+            if (adapter->GetDesc1(&desc) == S_OK) {
+                const QString name = QString::fromWCharArray(desc.Description).trimmed();
+                if (!name.isEmpty()) {
+                    GpuInfo gpu;
+                    gpu.name = name;
+                    gpu.detail = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+                        ? QStringLiteral("Software rasterizer")
+                        : QStringLiteral("%1 VRAM").arg(formatBytes(desc.DedicatedVideoMemory));
+                    snapshot.systemInfo.gpus.append(gpu);
+                }
+            }
+            adapter->Release();
+        }
+        factory->Release();
+    }
+}
+
 void readNetwork(PlatformState &state, MetricsSnapshot &snapshot, double elapsedSeconds)
 {
     PMIB_IF_TABLE2 table = nullptr;
@@ -191,6 +940,133 @@ void readNetwork(PlatformState &state, MetricsSnapshot &snapshot, double elapsed
 }
 
 } // namespace
+
+void readUsers(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    readSessions(snapshot);
+    const qint64 now = steadyMs();
+    if (state.usersEnumMs != 0 && now - state.usersEnumMs < 60000) {
+        snapshot.users = state.usersCache;
+        snapshot.usersError = state.usersErrorCache;
+        return;
+    }
+    QString error;
+    state.usersCache = enumerateUsersWin(error);
+    state.usersErrorCache = error;
+    state.usersEnumMs = now;
+    snapshot.users = state.usersCache;
+    snapshot.usersError = state.usersErrorCache;
+}
+
+void readServices(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    const qint64 now = steadyMs();
+    if (state.servicesEnumMs != 0 && now - state.servicesEnumMs < 5000) {
+        snapshot.services = state.servicesCache;
+        snapshot.servicesError = state.servicesErrorCache;
+        return;
+    }
+    QVector<ServiceInfo> out;
+    QString error;
+    SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
+    if (!manager) {
+        error = GetLastError() == ERROR_ACCESS_DENIED
+            ? QStringLiteral("Access denied opening the service manager")
+            : QStringLiteral("Could not open the service manager (error %1)")
+                  .arg(GetLastError());
+    } else {
+        DWORD needed = 0;
+        DWORD returned = 0;
+        DWORD resume = 0;
+        EnumServicesStatusExW(manager,
+                              SC_ENUM_PROCESS_INFO,
+                              SERVICE_WIN32,
+                              SERVICE_STATE_ALL,
+                              nullptr,
+                              0,
+                              &needed,
+                              &returned,
+                              &resume,
+                              nullptr);
+        if (needed == 0) {
+            error = QStringLiteral("Could not enumerate services");
+        } else {
+            std::vector<BYTE> buffer(needed);
+            auto *infos = reinterpret_cast<ENUM_SERVICE_STATUS_PROCESSW *>(buffer.data());
+            DWORD capacity = needed;
+            if (EnumServicesStatusExW(manager,
+                                      SC_ENUM_PROCESS_INFO,
+                                      SERVICE_WIN32,
+                                      SERVICE_STATE_ALL,
+                                      buffer.data(),
+                                      needed,
+                                      &capacity,
+                                      &returned,
+                                      &resume,
+                                      nullptr)) {
+                for (DWORD i = 0; i < returned; ++i) {
+                    ServiceInfo info;
+                    info.name = QString::fromWCharArray(infos[i].lpServiceName);
+                    info.displayName = infos[i].lpDisplayName != nullptr
+                        ? QString::fromWCharArray(infos[i].lpDisplayName)
+                        : info.name;
+                    const DWORD current = infos[i].ServiceStatusProcess.dwCurrentState;
+                    info.state = winServiceStateName(static_cast<int>(current));
+                    info.running = current == SERVICE_RUNNING;
+                    info.transitional = current == SERVICE_START_PENDING
+                        || current == SERVICE_STOP_PENDING
+                        || current == SERVICE_CONTINUE_PENDING
+                        || current == SERVICE_PAUSE_PENDING;
+                    const WinServiceConfig config =
+                        queryServiceConfig(manager, infos[i].lpServiceName);
+                    info.startup = config.queried
+                        ? winServiceStartupName(config.startType, config.delayed)
+                        : QStringLiteral("Unknown");
+                    info.detail = config.account;
+                    out.append(info);
+                }
+            } else {
+                error = QStringLiteral("Could not enumerate services (error %1)")
+                            .arg(GetLastError());
+            }
+        }
+        CloseServiceHandle(manager);
+    }
+    state.servicesCache = out;
+    state.servicesErrorCache = error;
+    state.servicesEnumMs = now;
+    snapshot.services = out;
+    snapshot.servicesError = error;
+}
+
+void readInstalledApps(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    const qint64 now = steadyMs();
+    if (state.appsEnumMs != 0 && now - state.appsEnumMs < 60000) {
+        snapshot.apps = state.appsCache;
+        snapshot.appsError = state.appsErrorCache;
+        return;
+    }
+    QVector<InstalledApp> out;
+    QSet<QString> seen;
+    constexpr const wchar_t *subkey =
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+    readUninstallKey(HKEY_LOCAL_MACHINE, subkey, 0, out, seen);
+    readUninstallKey(HKEY_CURRENT_USER, subkey, 0, out, seen);
+#ifdef _WIN64
+    readUninstallKey(HKEY_LOCAL_MACHINE, subkey, KEY_WOW64_32KEY, out, seen);
+    readUninstallKey(HKEY_CURRENT_USER, subkey, KEY_WOW64_32KEY, out, seen);
+#else
+    readUninstallKey(HKEY_LOCAL_MACHINE, subkey, KEY_WOW64_64KEY, out, seen);
+    readUninstallKey(HKEY_CURRENT_USER, subkey, KEY_WOW64_64KEY, out, seen);
+#endif
+    state.appsCache = out;
+    state.appsErrorCache =
+        out.isEmpty() ? QStringLiteral("No installed applications found") : QString();
+    state.appsEnumMs = now;
+    snapshot.apps = state.appsCache;
+    snapshot.appsError = state.appsErrorCache;
+}
 
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
 {
@@ -248,9 +1124,51 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
         snapshot.memoryPercent = Reading::unavailable(QStringLiteral("GlobalMemoryStatusEx failed"));
     }
 
+    // Partial taxonomy: Windows exposes no honest per-bucket split from
+    // public APIs (no compressed/file-cache counters), so only the total
+    // carries meaning and complete stays false. See docs/MAC_PROVIDERS.md §12.
+    snapshot.memoryTaxonomy.totalBytes = snapshot.memoryTotalBytes;
+
+    // Pressure index: the tighter of used% and commit charge %. Commit near
+    // the limit means allocation failures are imminent even when RAM looks
+    // free, so max() names the binding constraint.
+    PERFORMANCE_INFORMATION performance{};
+    performance.cb = sizeof(performance);
+    if (GetPerformanceInfo(&performance, sizeof(performance)) && performance.CommitLimit > 0
+        && snapshot.memoryPercent.hasValue()) {
+        const double commit =
+            100.0 * static_cast<double>(performance.CommitTotal)
+            / static_cast<double>(performance.CommitLimit);
+        const double index = qMax(commit, snapshot.memoryPercent.value);
+        snapshot.pressureLevel = levelForIndex(index);
+        snapshot.memoryPressureIndex = Reading::available(
+            index,
+            QStringLiteral("Commit %1% · used %2%")
+                .arg(formatPercent(commit), formatPercent(snapshot.memoryPercent.value)));
+    } else if (snapshot.memoryPercent.hasValue()) {
+        const double used = snapshot.memoryPercent.value;
+        snapshot.pressureLevel = levelForIndex(used);
+        snapshot.memoryPressureIndex =
+            Reading::available(used, QStringLiteral("Used only (commit unavailable)"));
+    } else {
+        snapshot.memoryPressureIndex =
+            Reading::unavailable(QStringLiteral("Memory and commit data unavailable"));
+    }
+
+    markMacOnlyUnavailable(snapshot);
+
     readStorage(snapshot);
     readProcessPressure(snapshot);
     readNetwork(state, snapshot, elapsedSeconds);
+    readProcesses(state, snapshot);
+    readFrequency(state, snapshot);
+    readBattery(snapshot);
+    readSystemInfo(snapshot);
+    readStartup(state, snapshot);
+    readConnections(snapshot);
+    readUsers(state, snapshot);
+    readServices(state, snapshot);
+    readInstalledApps(state, snapshot);
 
     return snapshot;
 }

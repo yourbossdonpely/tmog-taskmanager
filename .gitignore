@@ -71,3 +71,6 @@ Desktop.ini
 *.key
 *.cer
 signing/
+
+# Local reference material (never committed: upstream screenshots)
+uiinspiration/

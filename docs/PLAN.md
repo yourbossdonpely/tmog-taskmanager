@@ -8,7 +8,10 @@ provider sets. See [DESIGN.md](DESIGN.md).
 
 **Status:** `v0.1.0` prerelease shipped with Windows, universal macOS and Linux packages.
 The foundation shell and live CPU, memory, storage, network and process-pressure providers
-are implemented; several destination providers remain module shells. See
+are implemented, along with twelve live destinations: Summary, Performance, Processes,
+Power and Frequency, System Information, Startup Apps, Connections, Installed Apps,
+Services, Users, App History and Benchmarks. Flight Recorder, Drivers and Deep Space are
+still free module shells; the checklist below records what remains open in each phase. See
 [RELEASING.md](RELEASING.md) for the current release contract and limitations.
 
 ## Global constraints
@@ -90,7 +93,8 @@ restart; `--version` prints the version.
 - [x] System-wide CPU utilisation deltas.
 - [ ] CPU per-logical-processor utilisation and frequency.
 - [x] Memory total/used/available.
-- [ ] Memory cached/buffers/swap composition.
+- [ ] Memory cached/buffers/swap composition (macOS spec: `docs/MAC_PROVIDERS.md` §1).
+- [x] macOS memory taxonomy + pressure index core and provider (spec §1-§2).
 - [x] Process pressure: runnable/queued work per logical CPU and total process count.
 - [ ] Process enumeration details (PID, PPID, user, CPU time, memory, threads, command line).
 - [ ] Process enumeration: PID, PPID, name, user, status, CPU time, memory, threads,
@@ -102,13 +106,18 @@ restart; `--version` prints the version.
 
 - [x] Summary: live CPU, memory, storage, network and process-pressure cards with explicit provider states.
 - [ ] Summary: top processes and mini panels.
+- [x] Summary top-process table (live Name/PID/CPU/Memory on all platforms).
 - [x] Performance: CPU, memory, network and process-pressure history plus storage capacity, with gaps for missing samples.
 - [ ] Performance: per-subsystem selectors, per-processor detail and dual-axis CPU graph.
 - [ ] Processes: grouped tree, expand/collapse, filter, sort, selection by identity,
   detail strip, copy.
+- [x] Processes destination: tree/flat views, filter, sort, selection, detail
+  strip, copy PID/name.
 - [x] Status bar with provider health and sampling cadence.
 - [ ] Status bar process count, generation and sample age.
 - [ ] Process actions: end, force kill, suspend/resume, priority; confirmation and errors.
+- [x] Identity-safe process actions with confirmations (persistent audit log
+  awaits the logging milestone).
 - [ ] Action audit log and identity re-validation.
 
 ### CLI
@@ -134,10 +143,12 @@ on CI runners (sensor warnings allowed).
 - [ ] Memory: utilisation, pressure, composition bar, swap, history.
 - [ ] Disks: per-device and combined, read/write rates, IOPS, utilisation, capacity, model.
 - [ ] Network: per-interface and combined, RX/TX rates, totals, link state, addresses.
-- [ ] GPU: utilisation, VRAM, clock, temperature, power where providers exist.
+- [ ] GPU: utilisation, VRAM, clock, temperature, power where providers exist (macOS spec: `docs/MAC_PROVIDERS.md` §5).
 - [ ] Power & Freq: watts, battery state/charge/time, frequency, per-process energy where
-  exposed.
-- [ ] Thermals: CPU/GPU temperatures, fans, thermal pressure, sensor inventory.
+  exposed (macOS spec: `docs/MAC_PROVIDERS.md` §4).
+- [x] Power & Freq destination: system watts, frequency, battery charge/state
+  (per-process energy still open).
+- [ ] Thermals: CPU/GPU temperatures, fans, thermal pressure, sensor inventory (macOS spec: `docs/MAC_PROVIDERS.md` §3).
 - [ ] Popout graph windows and Always on Top.
 - [ ] Availability matrix documented per platform and checked by tests.
 - [ ] Performance budget measurement recorded in CI logs.
@@ -153,13 +164,32 @@ at gaps; the app stays under the documented CPU and memory budget at 1 s cadence
 
 - [ ] System Info: OS build, kernel, firmware, motherboard, CPU topology, memory modules,
   GPUs, disks, network adapters, uptime.
+- [x] System Info destination v1: OS, CPU topology, memory, GPUs, uptime, copy
+  summary (firmware, board, DIMMs, disk/NIC detail still open).
 - [ ] Startup apps: enumerate per platform, enable/disable, show scope and publisher.
+- [x] Startup Apps destination: Run/XDG/launchd inventory, enable/disable,
+  scope/location display (publisher lookup still open).
 - [ ] Users: local users and active sessions, session type, login time.
+- [x] Users destination: sessions (WTS/utmpx) with type, state and login time plus
+  local accounts (NetUserEnum/passwd/getpwent) with role, status and last logon;
+  POSIX last-logon still open.
 - [ ] Services: enumerate, state, startup type, start/stop/restart where permitted.
+- [x] Services destination: SCM/systemd/launchd inventory with state and startup
+  type; start/stop/restart on a worker thread (elevated relaunch still open).
+- [x] App History destination: per-app CPU time, average CPU, peak summed RSS and run
+  time accumulated from sampler ticks, persisted across sessions, confirmed reset
+  (per-app network and energy still open).
 - [ ] Permission model: disabled controls explain why; no silent elevation.
+- [x] Permission model: buttons disable with tooltip reasons, attempts report
+  denials specifically, nothing ever elevates silently.
 - [ ] Confirmation dialogs for service and startup changes.
+- [x] Confirmations on every service start/stop/restart; failures show the reason.
 - [ ] Audit log for every mutation.
+- [x] In-memory audit log for process, startup and service mutations with a
+  Recent-actions strip (persistence awaits the logging milestone).
 - [ ] Tests with fixture service/user inventories and denied-permission cases.
+- [x] Fixture inventory tests (passwd, systemctl, launchctl) and deterministic
+  refusal tests; live success paths verified by probe, not in CI.
 
 **Acceptance:** listings match native tools on a test machine; changes require confirmation;
 denied operations produce a specific message and leave state unchanged.
@@ -172,12 +202,18 @@ denied operations produce a specific message and leave state unchanged.
 
 - [ ] Connections: TCP/UDP endpoints, state, owning process, exposure summary; no payload
   capture.
+- [x] Connections destination: live TCP/UDP table (v4+v6), state, owning process, filter,
+  copy actions, listening/established counts, empty-state and error posture.
 - [ ] Installed Apps: inventory with size where available, uninstall entry point with
   confirmation.
+- [x] Installed Apps destination: registry/dpkg/rpm/bundle inventory with size,
+  confirmed uninstall on a worker thread, audit strip (Store/Flatpak/snap open).
 - [ ] Deep Space: scan a chosen root, largest folders/files, treemap or bar view, cancel and
   resume, scan history.
 - [ ] Benchmarks: CPU, memory, disk and GPU microbenchmarks; local only; no upload; results
   stored locally; clear methodology text.
+- [x] Benchmarks destination: CPU-ST/MT, memory, disk, raster and GL-fill suite on a worker
+  thread with cancel, local JSON history, and published methodology text.
 - [ ] Flight Recorder: record, save, open, scrub, replay; `.tmx` schema documented.
 - [ ] Snapshot export: JSON, CSV and Markdown, with redaction options.
 - [ ] Trace validation: schema version, size limit, no path traversal, no code execution.

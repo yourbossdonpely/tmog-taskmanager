@@ -7,11 +7,15 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QScrollBar>
+#include <QTextStream>
 #include <QTimer>
 
 #include <cstdio>
 #include <cstring>
+#include <functional>
 
 #ifdef Q_OS_WIN
 #  define WIN32_LEAN_AND_MEAN
@@ -119,7 +123,13 @@ int main(int argc, char **argv)
 
     tmog::ui::MainWindow window(settings);
     if (parser.isSet(screenshotOption)) {
-        window.setFixedSize(1800, 1156);
+        // Verification hook: TMOG_SHOT_W/H override the capture size.
+        bool widthOk = false;
+        bool heightOk = false;
+        const int shotW = qEnvironmentVariableIntValue("TMOG_SHOT_W", &widthOk);
+        const int shotH = qEnvironmentVariableIntValue("TMOG_SHOT_H", &heightOk);
+        window.setFixedSize(widthOk && shotW > 0 ? shotW : 1800,
+                            heightOk && shotH > 0 ? shotH : 1156);
     }
     window.show();
 
@@ -128,6 +138,43 @@ int main(int argc, char **argv)
         QDir().mkpath(QFileInfo(path).absolutePath());
         QTimer::singleShot(1600, &app, [&window, path]() {
             window.grab().save(path, "PNG");
+            if (qEnvironmentVariableIsSet("TMOG_DUMP_LAYOUT")) {
+                QFile dump(path + QStringLiteral(".layout.txt"));
+                if (dump.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                    QTextStream out(&dump);
+                    std::function<void(const QObject *, int)> walk =
+                        [&](const QObject *o, int depth) {
+                            const auto *w = qobject_cast<const QWidget *>(o);
+                            if (w && depth < 12) {
+                                const bool interesting =
+                                    w->objectName() == QStringLiteral("Card")
+                                    || w->objectName() == QStringLiteral("Pages")
+                                    || w->objectName()
+                                        == QStringLiteral("ScrollViewport")
+                                    || qobject_cast<const QScrollBar *>(w) != nullptr
+                                    || QString::fromLatin1(w->metaObject()->className())
+                                           .contains(QStringLiteral("Summary"));
+                                if (interesting) {
+                                    out << QString(depth * 2, u' ')
+                                        << w->metaObject()->className() << ' '
+                                        << w->objectName() << " geo=" << w->geometry().x()
+                                        << ',' << w->geometry().y() << ','
+                                        << w->geometry().width() << 'x'
+                                        << w->geometry().height()
+                                        << " min=" << w->minimumSize().width() << 'x'
+                                        << w->minimumSize().height()
+                                        << " minHint=" << w->minimumSizeHint().width()
+                                        << 'x' << w->minimumSizeHint().height()
+                                        << " visible=" << w->isVisible() << '\n';
+                                }
+                            }
+                            for (const QObject *c : o->children()) {
+                                walk(c, depth + 1);
+                            }
+                        };
+                    walk(&window, 0);
+                }
+            }
             QCoreApplication::quit();
         });
     } else if (parser.isSet(smokeOption)) {

@@ -2,20 +2,50 @@
 
 #include "ui/destination_page.h"
 #include "ui/history_chart.h"
+#include "ui/percent_bar.h"
 #include "ui/icons.h"
 #include "ui/reading_style.h"
 
+#include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QDateTime>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
+#include <QResizeEvent>
 #include <QScrollArea>
+#include <QStyledItemDelegate>
+#include <QTableWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
 namespace tmog::ui {
+
+namespace {
+
+// Shrinks a label font until the text fits, so painted captions never bleed
+// into their neighbours at any text scale.
+QFont fittedFont(QFont base, const QString &text, int width)
+{
+    for (int px : {12, 11, 10}) {
+        base.setPixelSize(px);
+        if (QFontMetrics(base).horizontalAdvance(text) <= width - 8) {
+            break;
+        }
+    }
+    return base;
+}
+
+int processRowHeight(const QTableWidget *table)
+{
+    return table->fontMetrics().height() + 8;
+}
+
+} // namespace
 
 class VerticalGauge : public QWidget
 {
@@ -55,10 +85,9 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
 
-        QFont labelFont = font();
-        labelFont.setPixelSize(12);
-        labelFont.setWeight(QFont::DemiBold);
-        painter.setFont(labelFont);
+        QFont labelBase = font();
+        labelBase.setWeight(QFont::DemiBold);
+        painter.setFont(fittedFont(labelBase, m_label, width()));
         painter.setPen(m_available ? m_accent : palette().color(QPalette::PlaceholderText));
         painter.drawText(QRectF(0, 2, width(), 18), Qt::AlignHCenter | Qt::AlignTop, m_label);
 
@@ -95,11 +124,10 @@ protected:
             painter.drawRoundedRect(segment, 2, 2);
         }
 
-        QFont valueFont = font();
-        valueFont.setPixelSize(12);
-        valueFont.setFamily(QStringLiteral("SF Mono"));
-        valueFont.setStyleHint(QFont::Monospace);
-        painter.setFont(valueFont);
+        QFont valueBase = font();
+        valueBase.setFamily(QStringLiteral("SF Mono"));
+        valueBase.setStyleHint(QFont::Monospace);
+        painter.setFont(fittedFont(valueBase, m_valueText, width()));
         painter.setPen(m_available ? m_accent : palette().color(QPalette::PlaceholderText));
         painter.drawText(QRectF(0, height() - 22, width(), 18),
                          Qt::AlignHCenter | Qt::AlignTop,
@@ -114,6 +142,114 @@ private:
     bool m_available = false;
 };
 
+class TaxonomyBar : public QWidget
+{
+public:
+    explicit TaxonomyBar(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+        setFixedHeight(12);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
+    void setTheme(const ThemeTokens &theme)
+    {
+        m_theme = theme;
+        update();
+    }
+
+    void setTaxonomy(const MemoryTaxonomy &taxonomy)
+    {
+        m_taxonomy = taxonomy;
+        const bool show = taxonomy.complete && taxonomy.totalBytes > 0;
+        setVisible(show);
+        if (show) {
+            setAccessibleName(
+                QStringLiteral("Memory composition: wired %1, apps %2, compressed %3, cached %4, free %5")
+                    .arg(formatBytes(taxonomy.wiredBytes),
+                         formatBytes(taxonomy.appBytes),
+                         formatBytes(taxonomy.compressedBytes),
+                         formatBytes(taxonomy.cachedBytes),
+                         formatBytes(taxonomy.freeBytes)));
+        }
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        if (!m_taxonomy.complete || m_taxonomy.totalBytes == 0) {
+            return;
+        }
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(0, 0, width(), height()), 6, 6);
+        painter.setClipPath(clip);
+
+        const QColor colors[5] = {
+            m_theme.thermal, m_theme.memory, m_theme.energy, m_theme.textMuted, m_theme.panelRaised,
+        };
+        const QVector<double> fractions = taxonomyFractions(m_taxonomy);
+        double cursor = 0.0;
+        for (int i = 0; i < 5; ++i) {
+            const double start = cursor;
+            cursor += fractions.at(i) * width();
+            double end = (i == 4) ? width() : cursor - (fractions.at(i) > 0.0 ? 2.0 : 0.0);
+            if (end > start) {
+                painter.fillRect(QRectF(start, 0, end - start, height()), colors[i]);
+            }
+        }
+        painter.setClipping(false);
+        painter.setPen(QPen(m_theme.line, 1.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 6, 6);
+    }
+
+private:
+    ThemeTokens m_theme = themeById(QStringLiteral("dark"));
+    MemoryTaxonomy m_taxonomy;
+};
+
+// Single-line label that elides instead of wrapping, so fixed-height cards
+// can never clip it. The full text stays available as a tooltip.
+class ElidedLabel : public QLabel
+{
+public:
+    explicit ElidedLabel(QWidget *parent = nullptr)
+        : QLabel(parent)
+    {
+        setWordWrap(false);
+    }
+
+    void setFullText(const QString &text)
+    {
+        m_full = text;
+        setToolTip(text);
+        refresh();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return {10, QLabel::minimumSizeHint().height()};
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        refresh();
+    }
+
+private:
+    void refresh()
+    {
+        QLabel::setText(fontMetrics().elidedText(m_full, Qt::ElideRight, qMax(0, width())));
+    }
+
+    QString m_full;
+};
+
 namespace {
 
 QLabel *label(const QString &text, const char *objectName, QWidget *parent)
@@ -124,19 +260,12 @@ QLabel *label(const QString &text, const char *objectName, QWidget *parent)
     return item;
 }
 
-void appendLimited(QVector<std::optional<double>> &history, const Reading &reading)
-{
-    history.append(reading.hasValue() ? std::optional<double>(reading.value) : std::nullopt);
-    while (history.size() > 60) {
-        history.removeFirst();
-    }
-}
-
 QFrame *topPanel(QWidget *parent, QVBoxLayout **layoutOut)
 {
     auto *frame = new QFrame(parent);
     frame->setObjectName(QStringLiteral("Card"));
-    frame->setFixedHeight(480);
+    frame->setMinimumHeight(260);
+    frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *layout = new QVBoxLayout(frame);
     layout->setContentsMargins(18, 16, 18, 12);
     layout->setSpacing(6);
@@ -144,6 +273,23 @@ QFrame *topPanel(QWidget *parent, QVBoxLayout **layoutOut)
         *layoutOut = layout;
     }
     return frame;
+}
+
+int bandMinimum(QWidget *first, QWidget *second = nullptr, QWidget *third = nullptr)
+{
+    int result = 0;
+    const QWidget *widgets[3] = {first, second, third};
+    for (const QWidget *widget : widgets) {
+        if (!widget) {
+            continue;
+        }
+        int local = widget->minimumHeight();
+        if (const QLayout *layout = widget->layout()) {
+            local = qMax(local, layout->totalMinimumSize().height());
+        }
+        result = qMax(result, local);
+    }
+    return result;
 }
 
 } // namespace
@@ -172,7 +318,8 @@ SummaryPage::SummaryPage(QWidget *parent)
 
     auto *gaugeCard = new QFrame(content);
     gaugeCard->setObjectName(QStringLiteral("Card"));
-    gaugeCard->setFixedHeight(480);
+    gaugeCard->setMinimumHeight(260);
+    gaugeCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *gaugeLayout = new QHBoxLayout(gaugeCard);
     gaugeLayout->setContentsMargins(8, 12, 8, 10);
     gaugeLayout->setSpacing(0);
@@ -184,6 +331,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     gaugeLayout->addWidget(m_memoryGauge, 1);
     gaugeLayout->addWidget(m_storageGauge, 1);
     gaugeLayout->addWidget(m_pressureGauge, 1);
+    m_topBand[0] = gaugeCard;
     top->addWidget(gaugeCard, 264);
 
     QVBoxLayout *cpuLayout = nullptr;
@@ -205,47 +353,66 @@ SummaryPage::SummaryPage(QWidget *parent)
     cpuLayout->addWidget(m_cpuValue);
 
     m_cpuChart = new HistoryChart(HistoryChart::Scale::Percent, cpuCard);
-    m_cpuChart->setMinimumHeight(300);
+    m_cpuChart->setMinimumHeight(100);
     cpuLayout->addWidget(m_cpuChart, 1);
 
-    m_cpuDetail = label(QStringLiteral("Waiting for the first CPU delta"), "MetricDetail", cpuCard);
+    m_cpuDetail = new ElidedLabel(cpuCard);
+    m_cpuDetail->setObjectName(QStringLiteral("MetricDetail"));
+    m_cpuDetail->setFullText(QStringLiteral("Waiting for the first CPU delta"));
     cpuLayout->addWidget(m_cpuDetail);
+    m_topBand[1] = cpuCard;
     top->addWidget(cpuCard, 602);
 
-    QVBoxLayout *pressureLayout = nullptr;
-    auto *pressureCard = topPanel(content, &pressureLayout);
-    auto *pressureTop = new QHBoxLayout();
-    pressureTop->setSpacing(10);
-    auto *pressureTitles = new QVBoxLayout();
-    pressureTitles->setSpacing(2);
-    pressureTitles->addWidget(label(QStringLiteral("Process pressure"), "CardTitle", pressureCard));
-    pressureTitles->addWidget(label(QStringLiteral("Runnable work per logical CPU"),
-                                    "MetricDetail",
-                                    pressureCard));
-    pressureTop->addLayout(pressureTitles, 1);
-    m_pressureState = label(QStringLiteral("WAITING"), "MetricState", pressureCard);
-    pressureTop->addWidget(m_pressureState, 0, Qt::AlignTop);
-    pressureLayout->addLayout(pressureTop);
+    QVBoxLayout *processLayout = nullptr;
+    auto *processCard = topPanel(content, &processLayout);
+    auto *processTop = new QHBoxLayout();
+    processTop->setSpacing(10);
+    auto *processTitles = new QVBoxLayout();
+    processTitles->setSpacing(2);
+    processTitles->addWidget(label(QStringLiteral("Top CPU processes"), "CardTitle", processCard));
+    processTitles->addWidget(label(QStringLiteral("Sorted by processor share"), "MetricDetail", processCard));
+    processTop->addLayout(processTitles, 1);
+    m_processTotal = label(QStringLiteral("— total"), "MetricDetail", processCard);
+    processTop->addWidget(m_processTotal, 0, Qt::AlignTop);
+    processLayout->addLayout(processTop);
 
-    m_pressureValue = label(QStringLiteral("—"), "MetricValue", pressureCard);
-    m_pressureValue->setWordWrap(false);
-    m_pressureValue->setStyleSheet(QStringLiteral("color: %1;").arg(m_theme.thermal.name()));
-    pressureLayout->addWidget(m_pressureValue);
+    m_processTable = new QTableWidget(processCard);
+    m_processTable->setObjectName(QStringLiteral("ProcessTable"));
+    m_processTable->setColumnCount(4);
+    m_processTable->setHorizontalHeaderLabels({QStringLiteral("Name"),
+                                               QStringLiteral("PID"),
+                                               QStringLiteral("CPU"),
+                                               QStringLiteral("Memory")});
+    m_processTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_processTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_processTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_processTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    m_processTable->horizontalHeader()->setSortIndicatorShown(false);
+    m_processTable->horizontalHeader()->setSectionsClickable(false);
+    m_processTable->verticalHeader()->setVisible(false);
+    m_processTable->verticalHeader()->setDefaultSectionSize(
+        processRowHeight(m_processTable));
+    m_processTable->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    m_processTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_processTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_processTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_processTable->setTextElideMode(Qt::ElideRight);
+    m_processTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_cpuDelegate = new PercentBarDelegate(m_processTable);
+    m_cpuDelegate->setAccent(m_theme.cpu);
+    m_processTable->setItemDelegateForColumn(2, m_cpuDelegate);
+    processLayout->addWidget(m_processTable, 1);
+    m_topBand[2] = processCard;
+    top->addWidget(processCard, 523);
 
-    m_pressureChart = new HistoryChart(HistoryChart::Scale::Ratio, pressureCard);
-    m_pressureChart->setMinimumHeight(280);
-    pressureLayout->addWidget(m_pressureChart, 1);
-
-    m_pressureDetail = label(QStringLiteral("Waiting for process counts"), "MetricDetail", pressureCard);
-    pressureLayout->addWidget(m_pressureDetail);
-    top->addWidget(pressureCard, 523);
-
-    contentLayout->addLayout(top);
+    contentLayout->addLayout(top, 480);
     contentLayout->addSpacing(10);
 
     auto *memoryCard = new QFrame(content);
     memoryCard->setObjectName(QStringLiteral("Card"));
-    memoryCard->setFixedHeight(260);
+    memoryCard->setMinimumHeight(140);
+    memoryCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *memoryLayout = new QVBoxLayout(memoryCard);
     memoryLayout->setContentsMargins(18, 14, 18, 10);
     memoryLayout->setSpacing(4);
@@ -258,12 +425,18 @@ SummaryPage::SummaryPage(QWidget *parent)
     memoryLayout->addLayout(memoryTop);
 
     m_memoryChart = new HistoryChart(HistoryChart::Scale::Percent, memoryCard);
-    m_memoryChart->setMinimumHeight(160);
+    m_memoryChart->setMinimumHeight(60);
     memoryLayout->addWidget(m_memoryChart, 1);
 
-    m_memoryDetail = label(QStringLiteral("Waiting for memory details"), "MetricDetail", memoryCard);
+    m_taxonomyBar = new TaxonomyBar(memoryCard);
+    memoryLayout->addWidget(m_taxonomyBar);
+
+    m_memoryDetail = new ElidedLabel(memoryCard);
+    m_memoryDetail->setObjectName(QStringLiteral("MetricDetail"));
+    m_memoryDetail->setFullText(QStringLiteral("Waiting for memory details"));
     memoryLayout->addWidget(m_memoryDetail);
-    contentLayout->addWidget(memoryCard);
+    m_memoryBand = memoryCard;
+    contentLayout->addWidget(memoryCard, 260);
     contentLayout->addSpacing(11);
 
     auto *gridTop = new QGridLayout();
@@ -292,7 +465,7 @@ SummaryPage::SummaryPage(QWidget *parent)
                                   content),
                        0,
                        2);
-    contentLayout->addLayout(gridTop);
+    contentLayout->addLayout(gridTop, 116);
     contentLayout->addSpacing(12);
 
     auto *gridBottom = new QGridLayout();
@@ -321,8 +494,7 @@ SummaryPage::SummaryPage(QWidget *parent)
                                      content),
                           0,
                           2);
-    contentLayout->addLayout(gridBottom);
-    contentLayout->addStretch(1);
+    contentLayout->addLayout(gridBottom, 116);
 
     scroll->setWidget(content);
     outer->addWidget(scroll, 1);
@@ -339,7 +511,8 @@ QFrame *SummaryPage::createMini(const QString &title,
 {
     auto *frame = new QFrame(parent);
     frame->setObjectName(QStringLiteral("Card"));
-    frame->setFixedHeight(116);
+    frame->setMinimumHeight(100);
+    frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *layout = new QVBoxLayout(frame);
     layout->setContentsMargins(14, 9, 14, 9);
     layout->setSpacing(3);
@@ -361,7 +534,9 @@ QFrame *SummaryPage::createMini(const QString &title,
     card.value = label(QStringLiteral("—"), "MetricValueCompact", frame);
     card.value->setWordWrap(false);
     layout->addWidget(card.value);
-    card.detail = label(QStringLiteral("Waiting for samples"), "MetricDetail", frame);
+    card.detail = new ElidedLabel(frame);
+    card.detail->setObjectName(QStringLiteral("MetricDetail"));
+    card.detail->setFullText(QStringLiteral("Waiting for samples"));
     layout->addWidget(card.detail);
 
     if (hasBar) {
@@ -406,10 +581,11 @@ void SummaryPage::apply(const MetricsSnapshot &snapshot)
 {
     m_snapshot = snapshot;
     m_hasSnapshot = true;
-    appendLimited(m_cpuHistory, snapshot.cpuPercent);
-    appendLimited(m_memoryHistory, snapshot.memoryPercent);
-    appendLimited(m_pressureHistory, snapshot.processPressure);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    appendTimedSample(m_cpuHistory, nowMs, snapshot.cpuPercent);
+    appendTimedSample(m_memoryHistory, nowMs, snapshot.memoryPercent);
     applyReadings();
+    refreshProcessTable();
 }
 
 void SummaryPage::setTheme(const ThemeTokens &theme)
@@ -430,17 +606,25 @@ void SummaryPage::setTheme(const ThemeTokens &theme)
         styleMini(*card);
     }
     m_cpuValue->setStyleSheet(QStringLiteral("color: %1;").arg(theme.cpu.name()));
-    m_pressureValue->setStyleSheet(QStringLiteral("color: %1;").arg(theme.thermal.name()));
+    m_cpuDelegate->setAccent(theme.cpu);
+    if (m_processTable) {
+        m_processTable->verticalHeader()->setDefaultSectionSize(
+            processRowHeight(m_processTable));
+    }
     if (m_cpuGauge) {
         m_cpuGauge->setAccent(theme.cpu);
         m_memoryGauge->setAccent(theme.memory);
         m_storageGauge->setAccent(theme.disk);
         m_pressureGauge->setAccent(theme.thermal);
     }
+    if (m_taxonomyBar) {
+        m_taxonomyBar->setTheme(theme);
+    }
     refreshCharts();
     if (m_hasSnapshot) {
         applyReadings();
     }
+    layoutBands();
 }
 
 void SummaryPage::refreshCharts()
@@ -450,10 +634,8 @@ void SummaryPage::refreshCharts()
     }
     m_cpuChart->setGridColor(m_theme.line);
     m_memoryChart->setGridColor(m_theme.line);
-    m_pressureChart->setGridColor(m_theme.line);
     m_cpuChart->setPrimary(m_cpuHistory, m_theme.cpu);
     m_memoryChart->setPrimary(m_memoryHistory, m_theme.memory);
-    m_pressureChart->setPrimary(m_pressureHistory, m_theme.thermal);
 }
 
 void SummaryPage::applyMini(MiniCard &card,
@@ -464,7 +646,7 @@ void SummaryPage::applyMini(MiniCard &card,
 {
     applyReadingState(card.state, reading, m_theme, card.accent);
     card.value->setText(reading.hasValue() ? value : QStringLiteral("—"));
-    card.detail->setText(reading.hasValue() ? detail : reading.detail);
+    card.detail->setFullText(reading.hasValue() ? detail : reading.detail);
     if (card.bar) {
         card.bar->setReadingAvailable(reading.hasValue());
         card.bar->setValue(reading.hasValue() ? fraction : 0.0);
@@ -482,25 +664,16 @@ void SummaryPage::applyReadings()
     m_cpuValue->setStyleSheet(QStringLiteral("color: %1;")
                                   .arg(snapshot.cpuPercent.hasValue() ? m_theme.cpu.name()
                                                                       : m_theme.textMuted.name()));
-    m_cpuDetail->setText(snapshot.cpuPercent.hasValue()
-                             ? QStringLiteral("%1 logical processors")
-                                   .arg(snapshot.logicalCpus > 0 ? snapshot.logicalCpus : 0)
-                             : snapshot.cpuPercent.detail);
-
-    applyReadingState(m_pressureState, snapshot.processPressure, m_theme, m_theme.thermal);
-    m_pressureValue->setText(snapshot.processPressure.hasValue()
-                                 ? formatRatio(snapshot.processPressure.value)
-                                 : QStringLiteral("—"));
-    m_pressureValue->setStyleSheet(
-        QStringLiteral("color: %1;")
-            .arg(snapshot.processPressure.hasValue() ? m_theme.thermal.name()
-                                                     : m_theme.textMuted.name()));
-    m_pressureDetail->setText(snapshot.processPressure.detail);
+    m_cpuDetail->setFullText(snapshot.cpuPercent.hasValue()
+                                 ? QStringLiteral("%1 logical processors")
+                                       .arg(snapshot.logicalCpus > 0 ? snapshot.logicalCpus : 0)
+                                 : snapshot.cpuPercent.detail);
 
     m_memoryValue->setText(snapshot.memoryPercent.hasValue()
                                ? formatPercent(snapshot.memoryPercent.value)
                                : QStringLiteral("—"));
-    m_memoryDetail->setText(snapshot.memoryPercent.detail);
+    m_taxonomyBar->setTaxonomy(snapshot.memoryTaxonomy);
+    m_memoryDetail->setFullText(memoryDetailLine(snapshot));
 
     const bool cpuAvailable = snapshot.cpuPercent.hasValue();
     const bool memoryAvailable = snapshot.memoryPercent.hasValue();
@@ -587,6 +760,147 @@ void SummaryPage::applyReadings()
               snapshot.memoryPercent.value / 100.0);
 
     refreshCharts();
+}
+
+void SummaryPage::refreshProcessTable()
+{
+    struct Row
+    {
+        QString name;
+        quint32 pid = 0;
+        double cpu = 0.0;
+        quint64 rss = 0;
+        bool hasCpu = false;
+    };
+    const QVector<ProcessInfo> &all = m_snapshot.processes;
+    m_processTotal->setText(all.isEmpty() ? QStringLiteral("— total")
+                                          : QStringLiteral("%1 total").arg(all.size()));
+    QVector<Row> rows;
+    rows.reserve(all.size());
+    for (const ProcessInfo &process : all) {
+        Row row;
+        row.name = process.name;
+        row.pid = process.pid;
+        row.cpu = process.cpuPercent.value_or(-1.0);
+        row.rss = process.rssBytes;
+        row.hasCpu = process.cpuPercent.has_value();
+        rows.append(row);
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        if (a.hasCpu != b.hasCpu) {
+            return a.hasCpu;
+        }
+        if (a.cpu != b.cpu) {
+            return a.cpu > b.cpu;
+        }
+        if (a.rss != b.rss) {
+            return a.rss > b.rss;
+        }
+        return a.pid < b.pid;
+    });
+    const int shown = qMin(12, rows.size());
+    double maxCpu = 0.0;
+    for (int i = 0; i < shown; ++i) {
+        maxCpu = std::max(maxCpu, rows.at(i).cpu);
+    }
+    m_processTable->setRowCount(0);
+    m_processTable->setRowCount(shown);
+    for (int i = 0; i < shown; ++i) {
+        const Row &row = rows.at(i);
+        auto *nameItem = new QTableWidgetItem(row.name);
+        auto *pidItem = new QTableWidgetItem(QString::number(row.pid));
+        pidItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        auto *cpuItem = new QTableWidgetItem(
+            row.hasCpu ? formatPercent(row.cpu) : QStringLiteral("—"));
+        cpuItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        cpuItem->setData(Qt::UserRole + 1, maxCpu > 0.0 ? row.cpu / maxCpu : 0.0);
+        auto *memItem = new QTableWidgetItem(formatBytes(row.rss));
+        memItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_processTable->setItem(i, 0, nameItem);
+        m_processTable->setItem(i, 1, pidItem);
+        m_processTable->setItem(i, 2, cpuItem);
+        m_processTable->setItem(i, 3, memItem);
+    }
+}
+
+void SummaryPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    layoutBands();
+}
+
+void SummaryPage::layoutBands()
+{
+    if (!m_topBand[0] || !m_topBand[1] || !m_topBand[2] || !m_memoryBand
+        || !m_storageCard.frame || !m_pressureCard.frame) {
+        return;
+    }
+
+    const int weights[4] = {480, 260, 116, 116};
+    int minimums[4] = {
+        bandMinimum(m_topBand[0], m_topBand[1], m_topBand[2]),
+        bandMinimum(m_memoryBand),
+        bandMinimum(m_storageCard.frame, m_networkCard.frame, m_processCard.frame),
+        bandMinimum(m_pressureCard.frame, m_cpuCard.frame, m_memoryCard.frame),
+    };
+
+    // Must match the contentLayout construction: spacings 10/11/12, bottom margin 18.
+    const int chrome = 10 + 11 + 12 + 18;
+    const int budget = height() - chrome;
+    int assigned[4] = {minimums[0], minimums[1], minimums[2], minimums[3]};
+
+    int totalMin = 0;
+    for (int minimum : minimums) {
+        totalMin += minimum;
+    }
+    if (budget > totalMin) {
+        bool fixed[4] = {false, false, false, false};
+        int remaining = budget;
+        int weightSum = 0;
+        for (int weight : weights) {
+            weightSum += weight;
+        }
+        for (int pass = 0; pass < 4; ++pass) {
+            bool changed = false;
+            for (int index = 0; index < 4; ++index) {
+                if (fixed[index] || weightSum <= 0) {
+                    continue;
+                }
+                const int share = remaining * weights[index] / weightSum;
+                if (share <= minimums[index]) {
+                    assigned[index] = minimums[index];
+                    fixed[index] = true;
+                    remaining -= minimums[index];
+                    weightSum -= weights[index];
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
+        }
+        for (int index = 0; index < 4; ++index) {
+            if (!fixed[index] && weightSum > 0) {
+                assigned[index] = remaining * weights[index] / weightSum;
+            }
+        }
+        int assignedSum = assigned[0] + assigned[1] + assigned[2] + assigned[3];
+        for (int index = 0; assignedSum < budget; index = (index + 1) % 4) {
+            ++assigned[index];
+            ++assignedSum;
+        }
+    }
+
+    for (QFrame *card : m_topBand) {
+        card->setFixedHeight(assigned[0]);
+    }
+    m_memoryBand->setFixedHeight(assigned[1]);
+    m_storageCard.frame->setFixedHeight(assigned[2]);
+    m_networkCard.frame->setFixedHeight(assigned[2]);
+    m_processCard.frame->setFixedHeight(assigned[2]);
+    m_pressureCard.frame->setFixedHeight(assigned[3]);
+    m_cpuCard.frame->setFixedHeight(assigned[3]);
+    m_memoryCard.frame->setFixedHeight(assigned[3]);
 }
 
 } // namespace tmog::ui

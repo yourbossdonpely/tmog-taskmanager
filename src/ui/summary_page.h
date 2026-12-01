@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/metrics.h"
+#include "ui/history_chart.h"
 #include "ui/theme.h"
 
 #include <QColor>
@@ -11,11 +12,16 @@
 
 class QFrame;
 class QLabel;
+class QTableWidget;
+class QResizeEvent;
 
 namespace tmog::ui {
 
+class ElidedLabel;
 class HistoryChart;
+class PercentBarDelegate;
 class SegmentBar;
+class TaxonomyBar;
 class VerticalGauge;
 
 class SummaryPage : public QWidget
@@ -28,12 +34,15 @@ public:
     void apply(const MetricsSnapshot &snapshot);
     void setTheme(const ThemeTokens &theme);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     struct MiniCard
     {
         QFrame *frame = nullptr;
         QLabel *value = nullptr;
-        QLabel *detail = nullptr;
+        ElidedLabel *detail = nullptr;
         QLabel *state = nullptr;
         SegmentBar *bar = nullptr;
         QColor accent;
@@ -53,6 +62,8 @@ private:
                    double fraction);
     void refreshCharts();
     void applyReadings();
+    void layoutBands();
+    void refreshProcessTable();
 
     VerticalGauge *m_cpuGauge = nullptr;
     VerticalGauge *m_memoryGauge = nullptr;
@@ -61,16 +72,19 @@ private:
 
     HistoryChart *m_cpuChart = nullptr;
     HistoryChart *m_memoryChart = nullptr;
-    HistoryChart *m_pressureChart = nullptr;
 
     QLabel *m_cpuValue = nullptr;
     QLabel *m_cpuState = nullptr;
-    QLabel *m_cpuDetail = nullptr;
-    QLabel *m_pressureValue = nullptr;
-    QLabel *m_pressureState = nullptr;
-    QLabel *m_pressureDetail = nullptr;
+    ElidedLabel *m_cpuDetail = nullptr;
+    QTableWidget *m_processTable = nullptr;
+    QLabel *m_processTotal = nullptr;
+    PercentBarDelegate *m_cpuDelegate = nullptr;
     QLabel *m_memoryValue = nullptr;
-    QLabel *m_memoryDetail = nullptr;
+    ElidedLabel *m_memoryDetail = nullptr;
+    TaxonomyBar *m_taxonomyBar = nullptr;
+
+    QFrame *m_topBand[3] = {nullptr, nullptr, nullptr};
+    QFrame *m_memoryBand = nullptr;
 
     MiniCard m_storageCard;
     MiniCard m_networkCard;
@@ -79,9 +93,8 @@ private:
     MiniCard m_cpuCard;
     MiniCard m_memoryCard;
 
-    QVector<std::optional<double>> m_cpuHistory;
-    QVector<std::optional<double>> m_memoryHistory;
-    QVector<std::optional<double>> m_pressureHistory;
+    QVector<TimedSample> m_cpuHistory;
+    QVector<TimedSample> m_memoryHistory;
 
     ThemeTokens m_theme;
     MetricsSnapshot m_snapshot;

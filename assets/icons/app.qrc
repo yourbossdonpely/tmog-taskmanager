@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/icons">
+    <file alias="app.png">hicolor/256.png</file>
+  </qresource>
+</RCC>
