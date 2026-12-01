@@ -152,15 +152,6 @@ BenchmarksPage::BenchmarksPage(QWidget *parent)
     methodLayout->addWidget(methodText);
     outer->addWidget(method);
 
-    m_thread = new QThread(this);
-    m_worker = new BenchmarkWorker();
-    m_worker->moveToThread(m_thread);
-    connect(m_thread, &QThread::started, m_worker, &BenchmarkWorker::run);
-    connect(m_worker, &BenchmarkWorker::testReady, this,
-            &BenchmarksPage::onTestReady);
-    connect(m_worker, &BenchmarkWorker::runFinished, this,
-            &BenchmarksPage::onRunFinished);
-    connect(m_worker, &BenchmarkWorker::runFinished, m_thread, &QThread::quit);
     connect(m_runButton, &QPushButton::clicked, this, &BenchmarksPage::startRun);
     connect(m_cancelButton, &QPushButton::clicked, this, &BenchmarksPage::cancelRun);
 
@@ -199,11 +190,30 @@ void BenchmarksPage::setTheme(const ThemeTokens &theme)
     m_theme = theme;
 }
 
-void BenchmarksPage::startRun()
+// The benchmark thread is created on the first run, so opening the page never
+// spawns one.
+void BenchmarksPage::ensureWorker()
 {
-    if (m_running || m_thread->isRunning()) {
+    if (m_thread) {
         return;
     }
+    m_thread = new QThread(this);
+    m_worker = new BenchmarkWorker();
+    m_worker->moveToThread(m_thread);
+    connect(m_thread, &QThread::started, m_worker, &BenchmarkWorker::run);
+    connect(m_worker, &BenchmarkWorker::testReady, this,
+            &BenchmarksPage::onTestReady);
+    connect(m_worker, &BenchmarkWorker::runFinished, this,
+            &BenchmarksPage::onRunFinished);
+    connect(m_worker, &BenchmarkWorker::runFinished, m_thread, &QThread::quit);
+}
+
+void BenchmarksPage::startRun()
+{
+    if (m_running || (m_thread && m_thread->isRunning())) {
+        return;
+    }
+    ensureWorker();
     m_running = true;
     m_current.clear();
     m_startedIso =

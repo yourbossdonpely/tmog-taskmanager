@@ -122,13 +122,6 @@ ServicesPage::ServicesPage(QWidget *parent)
     detailLayout->addWidget(m_audit);
     outer->addWidget(detail);
 
-    m_thread = new QThread(this);
-    m_worker = new ServiceWorker();
-    m_worker->moveToThread(m_thread);
-    connect(this, &ServicesPage::runRequested, m_worker, &ServiceWorker::run);
-    connect(m_worker, &ServiceWorker::finished, this, &ServicesPage::onWorkerFinished);
-    m_thread->start();
-
     connect(m_filter, &QLineEdit::textChanged, this, [this]() { applyFilter(); });
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() {
         const QTreeWidgetItem *current = m_tree->currentItem();
@@ -152,6 +145,21 @@ ServicesPage::ServicesPage(QWidget *parent)
         requestAction(static_cast<int>(ServiceAction::Restart));
     });
     updateButtons();
+}
+
+// The action thread only exists once an action has been requested: a page that
+// is open but idle owns no thread, so shutdown has nothing to race with.
+void ServicesPage::ensureWorker()
+{
+    if (m_thread) {
+        return;
+    }
+    m_thread = new QThread(this);
+    m_worker = new ServiceWorker();
+    m_worker->moveToThread(m_thread);
+    connect(this, &ServicesPage::runRequested, m_worker, &ServiceWorker::run);
+    connect(m_worker, &ServiceWorker::finished, this, &ServicesPage::onWorkerFinished);
+    m_thread->start();
 }
 
 ServicesPage::~ServicesPage()
@@ -208,6 +216,7 @@ void ServicesPage::requestAction(int actionValue)
     if (QMessageBox::question(this, title, text) != QMessageBox::Yes) {
         return;
     }
+    ensureWorker();
     m_working = true;
     updateButtons();
     m_counts->setText(QStringLiteral("%1 '%2'…")

@@ -55,6 +55,7 @@ private slots:
     void onRunFinished(bool cancelled);
 
 private:
+    void ensureWorker();
     void refreshResults();
     void refreshHistory();
     void setRunning(bool running);

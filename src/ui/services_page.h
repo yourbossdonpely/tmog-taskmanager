@@ -54,6 +54,7 @@ private slots:
                           const QString &name);
 
 private:
+    void ensureWorker();
     void rebuildTable();
     void applyFilter();
     void updateCounts();

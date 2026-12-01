@@ -125,13 +125,6 @@ InstalledAppsPage::InstalledAppsPage(QWidget *parent)
     detailLayout->addWidget(m_audit);
     outer->addWidget(detail);
 
-    m_thread = new QThread(this);
-    m_worker = new AppWorker();
-    m_worker->moveToThread(m_thread);
-    connect(this, &InstalledAppsPage::runRequested, m_worker, &AppWorker::run);
-    connect(m_worker, &AppWorker::finished, this, &InstalledAppsPage::onWorkerFinished);
-    m_thread->start();
-
     connect(m_filter, &QLineEdit::textChanged, this, [this]() { applyFilter(); });
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() {
         const QTreeWidgetItem *current = m_tree->currentItem();
@@ -145,6 +138,21 @@ InstalledAppsPage::InstalledAppsPage(QWidget *parent)
     connect(m_uninstallButton, &QPushButton::clicked, this,
             &InstalledAppsPage::requestUninstall);
     updateButtons();
+}
+
+// Uninstalls run on a thread that is created on first use, so a page that is
+// only being viewed never holds a worker thread.
+void InstalledAppsPage::ensureWorker()
+{
+    if (m_thread) {
+        return;
+    }
+    m_thread = new QThread(this);
+    m_worker = new AppWorker();
+    m_worker->moveToThread(m_thread);
+    connect(this, &InstalledAppsPage::runRequested, m_worker, &AppWorker::run);
+    connect(m_worker, &AppWorker::finished, this, &InstalledAppsPage::onWorkerFinished);
+    m_thread->start();
 }
 
 InstalledAppsPage::~InstalledAppsPage()
@@ -189,6 +197,7 @@ void InstalledAppsPage::requestUninstall()
         != QMessageBox::Yes) {
         return;
     }
+    ensureWorker();
     m_working = true;
     updateButtons();
     m_counts->setText(QStringLiteral("Uninstalling '%1'…").arg(target->name));

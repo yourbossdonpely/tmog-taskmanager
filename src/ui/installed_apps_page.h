@@ -50,6 +50,7 @@ private slots:
     void onWorkerFinished(bool ok, const QString &message, const QString &name);
 
 private:
+    void ensureWorker();
     void rebuildTable();
     void applyFilter();
     void updateCounts();
