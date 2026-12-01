@@ -113,3 +113,13 @@ jobs:
           binary=$(find build -type f \( -name TaskManagerOG -o -name TaskManagerOG.exe \) | head -n 1)
           test -n "$binary"
           "$binary" --smoke-gui
+
+      # A crash here is machine-specific, so record which module faulted.
+      - name: Crash details
+        if: failure() && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'} -MaxEvents 60 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Id -in 1000, 1001 } |
+            Select-Object -First 3 |
+            ForEach-Object { $_.Message }
