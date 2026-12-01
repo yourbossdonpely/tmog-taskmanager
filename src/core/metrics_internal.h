@@ -50,7 +50,7 @@ struct PlatformState
     {
         void *sub = nullptr;
         void *channels = nullptr;
-        void *prev = nullptr;
+        const void *prev = nullptr;
     };
     IorSubState iorEnergy;
     IorSubState iorGpuPerf;

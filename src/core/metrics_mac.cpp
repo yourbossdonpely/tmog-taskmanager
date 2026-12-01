@@ -8,6 +8,7 @@
 #include <QThread>
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
@@ -15,6 +16,8 @@
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
+#include <CoreFoundation/CFBoolean.h>
+#include <CoreFoundation/CFNumber.h>
 #include <IOKit/IOKitLib.h>
 #include <net/if.h>
 #include <net/route.h>
@@ -184,24 +187,26 @@ struct SmcKeyInfoData
 };
 
 // Layout must match the kernel's 80-byte SMC param struct exactly:
-// key@0, vers@4, pLimit@12, keyInfo@28, padding@38, result@40, status@41,
-// data8@42, data32@44, bytes@48. The reserved bytes reproduce the padding
-// the kernel expects; the static_assert pins the size.
+// key@0, vers@4, pLimit@12, keyInfo@28, result@40, status@41, data8@42,
+// data32@44, bytes@48. The padding is the compiler's natural alignment, which
+// is what the kernel struct has too; the asserts pin both offsets and size.
 struct SmcParam
 {
     uint32_t key = 0;
     SmcVersion vers;
     SmcPLimit pLimit;
     SmcKeyInfoData keyInfo;
-    uint8_t reservedPad = 0;
-    uint16_t padding = 0;
     uint8_t result = 0;
     uint8_t status = 0;
     uint8_t data8 = 0;
-    uint8_t reservedTail = 0;
     uint32_t data32 = 0;
     uint8_t bytes[32] = {};
 };
+static_assert(offsetof(SmcParam, pLimit) == 12, "SMC pLimit offset");
+static_assert(offsetof(SmcParam, keyInfo) == 28, "SMC keyInfo offset");
+static_assert(offsetof(SmcParam, result) == 40, "SMC result offset");
+static_assert(offsetof(SmcParam, data32) == 44, "SMC data32 offset");
+static_assert(offsetof(SmcParam, bytes) == 48, "SMC bytes offset");
 static_assert(sizeof(SmcParam) == 80, "SMC param must match the kernel's 80-byte layout");
 
 constexpr uint8_t kSmcKeyFromIndex = 8;
@@ -641,14 +646,16 @@ QByteArray iorReadFreqTable()
 
 } // namespace
 
-QString socketAddressString(const struct in4in6_addr &addr, bool isV6)
+// The SDK stores each endpoint as an in4in6_addr/in6_addr union; both members
+// start at offset 0 and are 16 bytes, so the raw bytes are all either shape
+// needs. A v4-mapped address keeps the IPv4 address in the last four bytes.
+QString socketAddressString(const void *address, bool isV6)
 {
     if (isV6) {
-        return formatIpv6Address(
-            QByteArray(reinterpret_cast<const char *>(&addr), sizeof(addr)));
+        return formatIpv6Address(QByteArray(static_cast<const char *>(address), 16));
     }
     uint32_t v4 = 0;
-    std::memcpy(&v4, reinterpret_cast<const uint8_t *>(&addr) + 12, 4);
+    std::memcpy(&v4, static_cast<const uint8_t *>(address) + 12, 4);
     return formatIpv4AddressFromWire(v4);
 }
 
@@ -706,14 +713,14 @@ void readConnections(MetricsSnapshot &snapshot)
             if (isTcp) {
                 // Ports arrive as plain host-order ints; the v4 address sits in
                 // the last 4 bytes of the v6-sized field, in network order.
-                local = socketAddressString(info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_laddr, isV6);
-                remote = socketAddressString(info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_faddr, isV6);
+                local = socketAddressString(&info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_laddr, isV6);
+                remote = socketAddressString(&info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_faddr, isV6);
                 localPort = static_cast<quint16>(info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport);
                 remotePort = static_cast<quint16>(info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_fport);
                 state = macTcpStateName(info.psi.soi_proto.pri_tcp.tcpsi_state);
             } else {
-                local = socketAddressString(info.psi.soi_proto.pri_in.insi_laddr, isV6);
-                remote = socketAddressString(info.psi.soi_proto.pri_in.insi_faddr, isV6);
+                local = socketAddressString(&info.psi.soi_proto.pri_in.insi_laddr, isV6);
+                remote = socketAddressString(&info.psi.soi_proto.pri_in.insi_faddr, isV6);
                 localPort = static_cast<quint16>(info.psi.soi_proto.pri_in.insi_lport);
                 remotePort = static_cast<quint16>(info.psi.soi_proto.pri_in.insi_fport);
             }
