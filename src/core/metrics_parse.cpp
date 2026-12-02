@@ -73,6 +73,35 @@ bool parseProcStat(const QByteArray &contents, CpuTimes &out)
     return false;
 }
 
+bool parseProcStatCores(const QByteArray &contents, QVector<CpuTimes> &out)
+{
+    QVector<CpuTimes> parsed;
+    for (const QByteArray &line : contents.split('\n')) {
+        // Only numbered per-CPU lines; "cpu " is the aggregate.
+        if (!line.startsWith("cpu") || line.size() < 4 || line.at(3) < '0' || line.at(3) > '9') {
+            continue;
+        }
+        const QList<QByteArray> values = fields(line);
+        CpuTimes core;
+        if (!numberAt(values, 1, core.user)
+            || !numberAt(values, 2, core.nice)
+            || !numberAt(values, 3, core.system)
+            || !numberAt(values, 4, core.idle)) {
+            return false;
+        }
+        numberAt(values, 5, core.iowait);
+        numberAt(values, 6, core.irq);
+        numberAt(values, 7, core.softirq);
+        numberAt(values, 8, core.steal);
+        parsed.append(core);
+    }
+    if (parsed.isEmpty()) {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
 bool parseMeminfo(const QByteArray &contents, MemInfo &out)
 {
     quint64 totalKb = 0;

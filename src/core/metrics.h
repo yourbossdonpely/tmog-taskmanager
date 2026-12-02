@@ -255,9 +255,17 @@ private:
     qint64 m_lastPruneMs = 0;
 };
 
+struct CoreLoad
+{
+    QString label; // "CPU 0" … "CPU N-1"
+    Reading percent;
+};
+
 struct MetricsSnapshot
 {
     Reading cpuPercent;
+    // Per-logical-processor utilization. Empty when the platform cannot read it.
+    QVector<CoreLoad> cores;
     Reading memoryPercent;
     Reading storagePercent;
     Reading networkDownPerSecond;

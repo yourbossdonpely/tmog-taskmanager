@@ -15,6 +15,7 @@ class QLabel;
 
 namespace tmog::ui {
 
+class CoreGrid;
 class HistoryChart;
 
 class PerformancePage : public QWidget
@@ -62,6 +63,8 @@ private:
     Row m_rows[8];
     Subsystem m_selected = Subsystem::Cpu;
 
+    QWidget *m_coreSection = nullptr;
+    CoreGrid *m_coreGrid = nullptr;
     HistoryChart *m_chart = nullptr;
     QLabel *m_title = nullptr;
     QLabel *m_value = nullptr;

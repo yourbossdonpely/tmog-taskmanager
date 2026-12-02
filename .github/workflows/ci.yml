@@ -114,6 +114,14 @@ jobs:
           test -n "$binary"
           "$binary" --smoke-gui
 
+      # Reports every provider; absent sensors warn, only CPU/memory failures exit 1.
+      - name: CLI self-test
+        shell: bash
+        run: |
+          cli=$(find build -type f \( -name tmog-cli -o -name tmog-cli.exe \) | head -n 1)
+          test -n "$cli"
+          "$cli" --self-test
+
       # A crash here is machine-specific, so record which module faulted.
       - name: Crash details
         if: failure() && runner.os == 'Windows'

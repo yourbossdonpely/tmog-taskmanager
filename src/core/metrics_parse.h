@@ -57,6 +57,8 @@ struct ProcPressure
 };
 
 bool parseProcStat(const QByteArray &contents, CpuTimes &out);
+// One entry per "cpu0", "cpu1", … line, in file order. Aggregate "cpu" is skipped.
+bool parseProcStatCores(const QByteArray &contents, QVector<CpuTimes> &out);
 bool parseMeminfo(const QByteArray &contents, MemInfo &out);
 std::optional<double> parsePressureSomeAvg10(const QByteArray &contents);
 

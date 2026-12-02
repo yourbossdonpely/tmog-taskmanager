@@ -1567,6 +1567,64 @@ void readUsers(PlatformState &state, MetricsSnapshot &snapshot)
     snapshot.usersError = state.usersErrorCache;
 }
 
+void readCoresMac(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    natural_t cpuCount = 0;
+    processor_info_array_t info = nullptr;
+    mach_msg_type_number_t infoCount = 0;
+    if (host_processor_info(mach_host_self(),
+                            PROCESSOR_CPU_LOAD_INFO,
+                            &cpuCount,
+                            &info,
+                            &infoCount)
+            != KERN_SUCCESS
+        || info == nullptr || cpuCount == 0) {
+        snapshot.cores.append(CoreLoad{
+            QStringLiteral("CPU"), Reading::unavailable(QStringLiteral("host_processor_info failed"))});
+        return;
+    }
+
+    const auto *loads = reinterpret_cast<const processor_cpu_load_info_data_t *>(info);
+    QVector<CpuTimes> current;
+    current.reserve(static_cast<int>(cpuCount));
+    snapshot.cores.reserve(static_cast<int>(cpuCount));
+    for (natural_t index = 0; index < cpuCount; ++index) {
+        CpuTimes times;
+        times.user = loads[index].cpu_ticks[CPU_STATE_USER];
+        times.system = loads[index].cpu_ticks[CPU_STATE_SYSTEM];
+        times.idle = loads[index].cpu_ticks[CPU_STATE_IDLE];
+        times.nice = loads[index].cpu_ticks[CPU_STATE_NICE];
+        current.append(times);
+
+        const QString label = QStringLiteral("CPU %1").arg(index);
+        if (!state.hasCoreCpu || state.coreCpu.size() != current.size()) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::pending(QStringLiteral("Collecting first CPU delta"))});
+            continue;
+        }
+        const CpuTimes &previous = state.coreCpu.at(static_cast<int>(index));
+        if (times.total() < previous.total() || times.idleTotal() < previous.idleTotal()) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::unavailable(QStringLiteral("CPU counters reset"))});
+            continue;
+        }
+        const quint64 total = times.total() - previous.total();
+        const quint64 idle = times.idleTotal() - previous.idleTotal();
+        const auto percent = total > 0 && idle <= total
+            ? percentage(total - idle, total)
+            : std::nullopt;
+        snapshot.cores.append(
+            CoreLoad{label,
+                     percent ? Reading::available(*percent)
+                             : Reading::unavailable(QStringLiteral("Core did not advance"))});
+    }
+    vm_deallocate(mach_task_self(),
+                  reinterpret_cast<vm_address_t>(info),
+                  infoCount * sizeof(integer_t));
+    state.coreCpu = current;
+    state.hasCoreCpu = true;
+}
+
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
 {
     MetricsSnapshot snapshot;
@@ -1710,6 +1768,7 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
     }
 
     readProcesses(state, snapshot);
+    readCoresMac(state, snapshot);
     readSystemInfo(snapshot);
     readStartup(state, snapshot);
     readConnections(snapshot);

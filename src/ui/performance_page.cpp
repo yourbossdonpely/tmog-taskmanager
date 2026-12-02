@@ -1,5 +1,6 @@
 #include "ui/performance_page.h"
 
+#include "ui/core_grid.h"
 #include "ui/history_chart.h"
 #include "ui/icons.h"
 #include "ui/reading_style.h"
@@ -239,8 +240,20 @@ void PerformancePage::buildDetail(QWidget *parent)
     layout->addSpacing(8);
 
     m_chart = new HistoryChart(HistoryChart::Scale::Percent, parent);
-    m_chart->setMinimumHeight(270);
+    m_chart->setMinimumHeight(230);
     layout->addWidget(m_chart, 1);
+
+    // Only the CPU subsystem shows per-logical-processor detail.
+    m_coreSection = new QWidget(parent);
+    auto *coreLayout = new QVBoxLayout(m_coreSection);
+    coreLayout->setContentsMargins(0, 10, 0, 0);
+    coreLayout->setSpacing(6);
+    coreLayout->addWidget(label(QStringLiteral("Per-logical-processor"), "MetricDetail",
+                               m_coreSection));
+    m_coreGrid = new CoreGrid(m_coreSection);
+    coreLayout->addWidget(m_coreGrid);
+    m_coreSection->setVisible(false);
+    layout->addWidget(m_coreSection, 0);
 
     auto *legend = new QHBoxLayout();
     legend->setSpacing(18);
@@ -352,6 +365,9 @@ void PerformancePage::apply(const MetricsSnapshot &snapshot)
     appendTimedSample(m_tempHistory, nowMs, snapshot.thermal.cpuDieC);
     appendTimedSample(m_powerHistory, nowMs, snapshot.power.macWatts);
     appendTimedSample(m_gpuHistory, nowMs, snapshot.gpu.utilization);
+    if (m_coreGrid) {
+        m_coreGrid->setCores(snapshot.cores, m_theme);
+    }
     refreshRows();
     refreshDetail();
 }
@@ -372,6 +388,9 @@ void PerformancePage::setTheme(const ThemeTokens &theme)
     for (int index = 0; index < 8; ++index) {
         m_rows[index].accent = accents[index];
         styleRow(static_cast<Subsystem>(index));
+    }
+    if (m_coreGrid) {
+        m_coreGrid->setTheme(theme);
     }
     if (m_hasSnapshot) {
         refreshRows();
@@ -438,10 +457,10 @@ void PerformancePage::refreshRows()
         : QStringLiteral("—");
     QString tempDetail = snapshot.thermal.cpuDieC.detail;
     if (snapshot.thermal.cpuDieC.hasValue()) {
-        const QString gpu = snapshot.thermal.gpuDieC.hasValue()
-            ? formatTemp(snapshot.thermal.gpuDieC.value)
-            : QStringLiteral("—");
-        tempDetail = QStringLiteral("GPU %1").arg(gpu);
+        if (snapshot.thermal.gpuDieC.hasValue()) {
+            tempDetail += QStringLiteral(" · GPU %1")
+                              .arg(formatTemp(snapshot.thermal.gpuDieC.value));
+        }
         if (!snapshot.thermal.pressureState.isEmpty()) {
             tempDetail += QStringLiteral(" · %1").arg(snapshot.thermal.pressureState);
         }
@@ -470,14 +489,16 @@ void PerformancePage::refreshRows()
         ? formatPercent(snapshot.gpu.utilization.value)
         : QStringLiteral("—");
     QString gpuDetail = snapshot.gpu.utilization.detail;
-    if (snapshot.gpu.utilization.hasValue()) {
-        const QString awake = snapshot.gpu.awake.hasValue()
-            ? formatPercent(snapshot.gpu.awake.value)
-            : QStringLiteral("—");
-        const QString clock = snapshot.gpu.clockMHz.hasValue()
-            ? formatMHz(snapshot.gpu.clockMHz.value)
-            : QStringLiteral("—");
-        gpuDetail = QStringLiteral("Awake %1 · clock %2").arg(awake, clock);
+    if (snapshot.gpu.utilization.hasValue()
+        && (snapshot.gpu.awake.hasValue() || snapshot.gpu.clockMHz.hasValue())) {
+        const auto percent = [](const Reading &reading) {
+            return reading.hasValue() ? formatPercent(reading.value) : QStringLiteral("—");
+        };
+        gpuDetail = QStringLiteral("Awake %1 · clock %2")
+                        .arg(percent(snapshot.gpu.awake),
+                             snapshot.gpu.clockMHz.hasValue()
+                                 ? formatMHz(snapshot.gpu.clockMHz.value)
+                                 : QStringLiteral("—"));
     }
     setRow(Subsystem::Gpu, gpuValue, gpuDetail, snapshot.gpu.utilization.hasValue());
 
@@ -652,6 +673,11 @@ void PerformancePage::refreshDetail()
                                                              : m_theme.textMuted.name()));
     m_source->setText(source);
     applyReadingState(m_state, reading, m_theme, accent);
+
+    if (m_coreSection) {
+        m_coreSection->setVisible(m_selected == Subsystem::Cpu
+                                  && m_coreGrid != nullptr && m_coreGrid->coreCount() > 0);
+    }
 
     m_chart->setScale(scale);
     m_chart->setPrimary(*primary, accent);

@@ -17,6 +17,10 @@ struct PlatformState
     quint64 networkReceive = 0;
     quint64 networkTransmit = 0;
 
+    // Per-logical-processor totals for the previous sample (Linux/macOS).
+    bool hasCoreCpu = false;
+    QVector<CpuTimes> coreCpu;
+
     bool hasPressure = false;
     quint64 pressurePrevLoad = 0;
     int pressurePrevLevel = 0;
@@ -69,6 +73,25 @@ struct PlatformState
     void *pdhFreqQuery = nullptr;
     void *pdhFreqCounter = nullptr;
     bool pdhFreqPrimed = false;
+
+    struct WinCoreTimes
+    {
+        quint64 idle = 0;
+        quint64 kernel = 0;
+        quint64 user = 0;
+    };
+    bool winHasCores = false;
+    QVector<WinCoreTimes> winCores;
+
+    struct WinPdhCounter
+    {
+        const wchar_t *path = nullptr;
+        void *query = nullptr;
+        void *counter = nullptr;
+        bool primed = false;
+    };
+    WinPdhCounter winGpuEngine;
+    WinPdhCounter winThermalZone;
 #endif
 };
 

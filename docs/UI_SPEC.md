@@ -64,8 +64,12 @@ The reference's top-process table is not faked. Per-process CPU attribution is s
 
 The Performance page uses the reference's left subsystem rail plus a large detail panel:
 
-- Subsystems: CPU, Memory, Network, Storage, Process pressure.
+- Subsystems: CPU, Memory, Network, Storage, Process pressure, Temperature, Power, GPU.
 - The selected row shows a full history, current/average/peak values and sample count.
+- CPU detail also carries a per-logical-processor grid: six columns, one cell per core with
+  its label, latest utilization and a sparkline of the last 60 samples. Cells are drawn in
+  a single paint so a 24-core machine stays cheap; an unavailable core breaks its
+  sparkline instead of drawing a zero.
 - A live snapshot panel carries process count, logical CPU count and samples in view.
 - Network detail exposes receive/transmit history and a legend; unavailable samples stay as gaps.
 

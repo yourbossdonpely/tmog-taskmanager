@@ -57,7 +57,7 @@ if(WIN32)
         src/core/startup_win.cpp)
     target_compile_definitions(tmog_core PRIVATE _WIN32_WINNT=0x0601)
     target_link_libraries(tmog_core PRIVATE iphlpapi pdh psapi dxgi ws2_32 wtsapi32 netapi32
-        version wintrust)
+        version wintrust ntdll)
 elseif(APPLE)
     enable_language(OBJCXX)
     target_sources(tmog_core PRIVATE src/core/metrics_mac.cpp src/core/metrics_mac_thermal.mm
@@ -95,6 +95,7 @@ qt_add_executable(TaskManagerOG
     src/ui/command_palette.h
     src/ui/destination_page.cpp
     src/ui/destination_page.h
+    src/ui/core_grid.cpp
     src/ui/history_chart.cpp
     src/ui/history_chart.h
     src/ui/icons.cpp

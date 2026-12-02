@@ -8,6 +8,7 @@
 #include "core/metrics_internal.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QSet>
 #include <QThread>
 #include <QString>
@@ -1068,6 +1069,233 @@ void readInstalledApps(PlatformState &state, MetricsSnapshot &snapshot)
     snapshot.appsError = state.appsErrorCache;
 }
 
+// Documented only in the Windows DDK, but stable since Windows Vista and the
+// only way to obtain per-logical-processor times without a driver.
+extern "C" LONG NTAPI NtQuerySystemInformation(ULONG infoClass,
+                                               PVOID buffer,
+                                               ULONG length,
+                                               PULONG returnedLength);
+
+namespace {
+
+constexpr ULONG kSystemProcessorPerformanceInformation = 8;
+
+struct ProcessorPerformanceInformation
+{
+    LARGE_INTEGER idleTime;
+    LARGE_INTEGER kernelTime;
+    LARGE_INTEGER userTime;
+    LARGE_INTEGER dpcTime;
+    LARGE_INTEGER interruptTime;
+    ULONG interruptCount;
+};
+
+void readCores(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    constexpr int kCapacity = 1024;
+    std::vector<ProcessorPerformanceInformation> buffer(kCapacity);
+    ULONG returned = 0;
+    const LONG status = NtQuerySystemInformation(
+        kSystemProcessorPerformanceInformation,
+        buffer.data(),
+        static_cast<ULONG>(buffer.size() * sizeof(ProcessorPerformanceInformation)),
+        &returned);
+    if (status < 0 || returned == 0) {
+        snapshot.cores.append(
+            CoreLoad{QStringLiteral("CPU"),
+                     Reading::unavailable(QStringLiteral("Processor counters unavailable"))});
+        return;
+    }
+
+    const int count = qMin(kCapacity, static_cast<int>(returned
+                                                       / sizeof(ProcessorPerformanceInformation)));
+    QVector<PlatformState::WinCoreTimes> current;
+    current.reserve(count);
+    snapshot.cores.reserve(count);
+    for (int index = 0; index < count; ++index) {
+        const ProcessorPerformanceInformation &info = buffer[static_cast<size_t>(index)];
+        PlatformState::WinCoreTimes times;
+        times.idle = static_cast<quint64>(info.idleTime.QuadPart);
+        times.kernel = static_cast<quint64>(info.kernelTime.QuadPart);
+        times.user = static_cast<quint64>(info.userTime.QuadPart);
+        current.append(times);
+
+        const QString label = QStringLiteral("CPU %1").arg(index);
+        if (!state.winHasCores || state.winCores.size() != count) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::pending(QStringLiteral("Collecting first CPU delta"))});
+            continue;
+        }
+        const PlatformState::WinCoreTimes &previous = state.winCores.at(index);
+        if (times.idle < previous.idle || times.kernel < previous.kernel
+            || times.user < previous.user) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::unavailable(QStringLiteral("Processor counters reset"))});
+            continue;
+        }
+        const quint64 idleDelta = times.idle - previous.idle;
+        // KernelTime already includes idle time, matching GetSystemTimes.
+        const quint64 totalDelta = (times.kernel - previous.kernel) + (times.user - previous.user);
+        const auto percent = totalDelta > 0 && idleDelta <= totalDelta
+            ? percentage(totalDelta - idleDelta, totalDelta)
+            : std::nullopt;
+        snapshot.cores.append(
+            CoreLoad{label,
+                     percent ? Reading::available(*percent)
+                             : Reading::unavailable(QStringLiteral("Core did not advance"))});
+    }
+    state.winCores = current;
+    state.winHasCores = true;
+}
+
+// Fills out with one entry per counter instance, or returns false with an empty
+// error while the first sample is still being primed.
+bool pdhSamples(PlatformState::WinPdhCounter &slot,
+                QVector<QPair<QString, double>> &out,
+                QString &error)
+{
+    if (slot.path == nullptr) {
+        error = QStringLiteral("No counter configured");
+        return false;
+    }
+    if (slot.query == nullptr || slot.counter == nullptr) {
+        HQUERY query = nullptr;
+        HCOUNTER counter = nullptr;
+        if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS || query == nullptr) {
+            error = QStringLiteral("Performance counter query unavailable");
+            return false;
+        }
+        if (PdhAddEnglishCounterW(query, slot.path, 0, &counter) != ERROR_SUCCESS
+            || counter == nullptr) {
+            PdhCloseQuery(query);
+            error = QStringLiteral("Counter unavailable: %1").arg(QString::fromWCharArray(slot.path));
+            return false;
+        }
+        slot.query = query;
+        slot.counter = counter;
+    }
+    if (PdhCollectQueryData(static_cast<HQUERY>(slot.query)) != ERROR_SUCCESS) {
+        error = QStringLiteral("Could not sample %1").arg(QString::fromWCharArray(slot.path));
+        return false;
+    }
+    if (!slot.primed) {
+        slot.primed = true;
+        return false;
+    }
+
+    DWORD bufferSize = 0;
+    DWORD itemCount = 0;
+    PdhGetFormattedCounterArrayW(static_cast<HCOUNTER>(slot.counter),
+                                 PDH_FMT_DOUBLE,
+                                 &bufferSize,
+                                 &itemCount,
+                                 nullptr);
+    if (bufferSize == 0) {
+        error = QStringLiteral("Counter returned no instances");
+        return false;
+    }
+    std::vector<BYTE> buffer(bufferSize);
+    if (PdhGetFormattedCounterArrayW(
+            static_cast<HCOUNTER>(slot.counter),
+            PDH_FMT_DOUBLE,
+            &bufferSize,
+            &itemCount,
+            reinterpret_cast<PPDH_FMT_COUNTERVALUE_ITEM_W>(buffer.data()))
+        != ERROR_SUCCESS) {
+        error = QStringLiteral("Counter read failed");
+        return false;
+    }
+    const auto *items = reinterpret_cast<const PDH_FMT_COUNTERVALUE_ITEM_W *>(buffer.data());
+    out.clear();
+    for (DWORD index = 0; index < itemCount; ++index) {
+        if (items[index].FmtValue.CStatus != ERROR_SUCCESS) {
+            continue;
+        }
+        out.append({QString::fromWCharArray(items[index].szName),
+                    items[index].FmtValue.doubleValue});
+    }
+    return true;
+}
+
+// Engine instances look like
+// pid_1234_luid_0x00000000_0x0000C4E3_phys_0_eng_0_engtype_3D, so the LUID part
+// identifies the adapter a counter belongs to.
+QString gpuAdapterId(const QString &instance)
+{
+    const int luid = instance.indexOf(QStringLiteral("luid_"));
+    if (luid < 0) {
+        return QString();
+    }
+    const int phys = instance.indexOf(QStringLiteral("_phys_"), luid);
+    return instance.mid(luid, (phys < 0 ? instance.size() : phys) - luid);
+}
+
+void readGpu(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    state.winGpuEngine.path = L"\\GPU Engine(*)\\Utilization Percentage";
+    QVector<QPair<QString, double>> samples;
+    QString error;
+    if (!pdhSamples(state.winGpuEngine, samples, error)) {
+        snapshot.gpu.utilization = error.isEmpty()
+            ? Reading::pending(QStringLiteral("Collecting first GPU sample"))
+            : Reading::unavailable(error);
+        return;
+    }
+
+    QHash<QString, double> perAdapter;
+    for (const auto &sample : samples) {
+        perAdapter[gpuAdapterId(sample.first)] += qMax(0.0, sample.second);
+    }
+    if (perAdapter.isEmpty()) {
+        snapshot.gpu.utilization =
+            Reading::unavailable(QStringLiteral("No GPU engine counters on this system"));
+        return;
+    }
+    double busiest = 0.0;
+    for (double value : perAdapter) {
+        busiest = qMax(busiest, value);
+    }
+    // Engines overlap (3D plus copy), so a summed adapter figure is clamped to
+    // a percentage of that adapter's capacity.
+    snapshot.gpu.utilization = Reading::available(
+        qBound(0.0, busiest, 100.0),
+        QStringLiteral("Busiest of %1 adapters · engine counters").arg(perAdapter.size()));
+}
+
+void readThermal(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    state.winThermalZone.path = L"\\Thermal Zone Information(*)\\Temperature";
+    QVector<QPair<QString, double>> samples;
+    QString error;
+    if (!pdhSamples(state.winThermalZone, samples, error)) {
+        const Reading reading = error.isEmpty()
+            ? Reading::pending(QStringLiteral("Collecting first thermal sample"))
+            : Reading::unavailable(error);
+        snapshot.thermal.cpuDieC = reading;
+        return;
+    }
+
+    // The counter reports kelvin; keep the hottest zone that looks plausible.
+    double hottest = 0.0;
+    int zones = 0;
+    for (const auto &sample : samples) {
+        const double celsius = sample.second - 273.15;
+        if (celsius > -40.0 && celsius < 150.0) {
+            hottest = zones == 0 ? celsius : qMax(hottest, celsius);
+            ++zones;
+        }
+    }
+    if (zones == 0) {
+        snapshot.thermal.cpuDieC =
+            Reading::unavailable(QStringLiteral("No usable ACPI thermal zone reading"));
+        return;
+    }
+    snapshot.thermal.cpuDieC = Reading::available(
+        hottest, QStringLiteral("Hottest of %1 ACPI thermal zones").arg(zones));
+}
+
+} // namespace
+
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
 {
     MetricsSnapshot snapshot;
@@ -1161,6 +1389,9 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
     readProcessPressure(snapshot);
     readNetwork(state, snapshot, elapsedSeconds);
     readProcesses(state, snapshot);
+    readCores(state, snapshot);
+    readGpu(state, snapshot);
+    readThermal(state, snapshot);
     readFrequency(state, snapshot);
     readBattery(snapshot);
     readSystemInfo(snapshot);

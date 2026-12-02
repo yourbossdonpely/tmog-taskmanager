@@ -194,6 +194,22 @@ void testProcParsers()
     CHECK(cpu.idleTotal() == 830);
     CHECK(cpu.busy() == 170);
 
+    QVector<tmog::CpuTimes> cores;
+    CHECK(tmog::parseProcStatCores(
+        QByteArrayLiteral("cpu  100 10 50 800 30 5 5 0 0 0\n"
+                          "cpu0 50 5 25 400 15 2 3 0 0 0\n"
+                          "cpu1 50 5 25 400 15 3 2 0 0 0\n"
+                          "intr 12345\n"),
+        cores));
+    CHECK(cores.size() == 2);
+    CHECK(cores.at(0).user == 50);
+    CHECK(cores.at(0).total() == 500);
+    CHECK(cores.at(1).idleTotal() == 415);
+
+    QVector<tmog::CpuTimes> aggregateOnly;
+    CHECK(!tmog::parseProcStatCores(QByteArrayLiteral("cpu  1 2 3 4\n"), aggregateOnly));
+    CHECK(aggregateOnly.isEmpty());
+
     tmog::MemInfo memory;
     CHECK(tmog::parseMeminfo(
         QByteArrayLiteral("MemTotal: 1000 kB\n"

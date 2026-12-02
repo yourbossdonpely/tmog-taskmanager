@@ -219,10 +219,16 @@ LGPLv3 and is dynamically linked; see [NOTICE](docs/NOTICE.md).
 A console companion is built beside the windowed application:
 
 ```bash
-tmog-cli --version
+tmog-cli --version     # product name and version
+tmog-cli --snapshot    # one terminal snapshot: CPU, per-core summary, memory, storage,
+                       # network, pressure, GPU, thermal and the busiest processes
+tmog-cli --self-test   # per-provider health report; exit 1 only when CPU or memory fail
 ```
 
-The planned `--snapshot` and `--self-test` commands will use the same measurement core.
+Both measurement commands use the same providers as the window, so a sensor that is
+unavailable on a machine shows an explicit state and detail instead of a zero. Sensors
+the hardware does not expose are reported as warnings, which keeps `--self-test` usable
+on headless CI runners while still failing when the core providers break.
 
 ## Repository map
 

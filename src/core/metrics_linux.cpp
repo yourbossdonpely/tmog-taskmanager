@@ -522,11 +522,114 @@ void readInstalledApps(PlatformState &state, MetricsSnapshot &snapshot)
     snapshot.appsError = error;
 }
 
+void readCoresLinux(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    QVector<CpuTimes> current;
+    if (!parseProcStatCores(readFile(QStringLiteral("/proc/stat")), current)) {
+        snapshot.cores.append(CoreLoad{
+            QStringLiteral("CPU"),
+            Reading::unavailable(QStringLiteral("Cannot read per-CPU lines from /proc/stat"))});
+        return;
+    }
+
+    snapshot.cores.reserve(current.size());
+    for (int index = 0; index < current.size(); ++index) {
+        const QString label = QStringLiteral("CPU %1").arg(index);
+        if (!state.hasCoreCpu || state.coreCpu.size() != current.size()) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::pending(QStringLiteral("Collecting first CPU delta"))});
+            continue;
+        }
+        const CpuTimes &previous = state.coreCpu.at(index);
+        const CpuTimes &now = current.at(index);
+        if (now.total() < previous.total() || now.idleTotal() < previous.idleTotal()) {
+            snapshot.cores.append(
+                CoreLoad{label, Reading::unavailable(QStringLiteral("CPU counters reset"))});
+            continue;
+        }
+        const quint64 total = now.total() - previous.total();
+        const quint64 idle = now.idleTotal() - previous.idleTotal();
+        const auto percent = total > 0 && idle <= total
+            ? percentage(total - idle, total)
+            : std::nullopt;
+        snapshot.cores.append(
+            CoreLoad{label,
+                     percent ? Reading::available(*percent)
+                             : Reading::unavailable(QStringLiteral("Core did not advance"))});
+    }
+    state.coreCpu = current;
+    state.hasCoreCpu = true;
+}
+
+void readThermalLinux(MetricsSnapshot &snapshot)
+{
+    const QDir base(QStringLiteral("/sys/class/thermal"));
+    const QStringList zones = base.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs);
+    double hottest = 0.0;
+    QString hottestType;
+    int usable = 0;
+    for (const QString &zone : zones) {
+        const QString dir = base.filePath(zone);
+        bool ok = false;
+        const double milli = QString::fromLatin1(readFile(dir + QStringLiteral("/temp")))
+                                 .trimmed()
+                                 .toDouble(&ok);
+        if (!ok) {
+            continue;
+        }
+        const double celsius = milli / 1000.0;
+        if (celsius <= -40.0 || celsius >= 150.0) {
+            continue;
+        }
+        const QString type = QString::fromLatin1(readFile(dir + QStringLiteral("/type"))).trimmed();
+        if (usable == 0 || celsius > hottest) {
+            hottest = celsius;
+            hottestType = type;
+        }
+        ++usable;
+    }
+    snapshot.thermal.cpuDieC = usable == 0
+        ? Reading::unavailable(QStringLiteral("No readable thermal zones"))
+        : Reading::available(hottest,
+                             QStringLiteral("Hottest of %1 zones%2")
+                                 .arg(usable)
+                                 .arg(hottestType.isEmpty()
+                                          ? QString()
+                                          : QStringLiteral(" · %1").arg(hottestType)));
+}
+
+void readGpuLinux(MetricsSnapshot &snapshot)
+{
+    const QDir drm(QStringLiteral("/sys/class/drm"));
+    const QStringList cards = drm.entryList({QStringLiteral("card[0-9]*")}, QDir::Dirs);
+    double busiest = -1.0;
+    int usable = 0;
+    for (const QString &card : cards) {
+        // Present for amdgpu and i915; other drivers expose no busy counter.
+        bool ok = false;
+        const double percent =
+            QString::fromLatin1(readFile(drm.filePath(card)
+                                         + QStringLiteral("/device/gpu_busy_percent")))
+                .trimmed()
+                .toDouble(&ok);
+        if (!ok || percent < 0.0 || percent > 100.0) {
+            continue;
+        }
+        busiest = usable == 0 ? percent : qMax(busiest, percent);
+        ++usable;
+    }
+    snapshot.gpu.utilization = usable == 0
+        ? Reading::unavailable(
+              QStringLiteral("No gpu_busy_percent (needs amdgpu or i915)"))
+        : Reading::available(qBound(0.0, busiest, 100.0),
+                             QStringLiteral("Busiest of %1 DRM cards").arg(usable));
+}
+
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
 {
     MetricsSnapshot snapshot;
 
-    const QByteArray stat = readFile("/proc/stat");
+    const QByteArray stat = readFile(QStringLiteral("/proc/stat"));
     CpuTimes times;
     if (parseProcStat(stat, times)) {
         if (state.hasCpu) {
@@ -630,6 +733,9 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
     }
 
     markMacOnlyUnavailable(snapshot);
+    readCoresLinux(state, snapshot);
+    readThermalLinux(snapshot);
+    readGpuLinux(snapshot);
     readProcesses(state, snapshot);
     readFrequency(snapshot);
     readBattery(snapshot);

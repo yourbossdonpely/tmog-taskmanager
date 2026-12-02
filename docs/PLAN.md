@@ -11,9 +11,45 @@ The foundation shell and live CPU, memory, storage, network and process-pressure
 are implemented, and all fifteen destinations now have real providers: Summary,
 Performance, Processes, System Information, App History, Startup Apps, Users, Services,
 Power and Frequency, Flight Recorder, Connections, Installed Apps, Drivers, Deep Space and
-Benchmarks. The remaining open work is depth inside each destination (per-core CPU,
-composition on every platform, GPU and thermal detail, persistent audit logging), not
-missing pages. See [RELEASING.md](RELEASING.md) for the release contract and limitations.
+Benchmarks. Performance now carries per-logical-processor utilization with sparkline
+history, and GPU/thermal readings are live where a provider exists (macOS SMC/IOReport,
+Windows PDH engine and ACPI-zone counters, Linux DRM and thermal zones). `tmog-cli`
+shipped `--snapshot` and `--self-test` on the same core. The remaining open work is depth
+inside each destination (Windows memory composition, process user/command-line columns,
+exports, persistent logging), not missing pages. See [RELEASING.md](RELEASING.md) for the
+release contract and limitations.
+
+## Audit — 2026-12-02
+
+Verified by building, running `tmog_tests`, `--smoke-gui`, `tmog-cli --snapshot` and
+`tmog-cli --self-test` on Windows, reading the provider/UI sources, and checking the
+repository settings through the GitHub API. Everything ticked below was confirmed in code
+or by a run. Not ticked means not implemented — see the list underneath.
+
+**Complete and confirmed:** all fifteen destinations with real providers; per-core CPU
+(Windows `NtQuerySystemInformation`, macOS `host_processor_info`, Linux `/proc/stat`
+per-CPU lines, fixture-tested parser) with the grid in Performance; GPU utilization on all
+three platforms; thermal readings on all three platforms (Windows ACPI zones, Linux
+`thermal_zone*`, macOS SMC); `tmog-cli --snapshot`, `--self-test`; the GUI smoke walk over
+all fifteen pages; identity-safe process/service/startup actions with confirmations and an
+in-memory audit strip; trace record/save/open/scrub/play with schema validation.
+
+**Still open (no code exists):** branch protection for `main` (repository setting, needs
+admin); single-instance guard; rotating local log with redaction; Windows memory
+composition (only `totalBytes` is filled, so `complete` stays false and no composition bar
+renders) and swap composition; process user, status, architecture, command line and PPID
+display (`ProcessInfo` carries none of them); status-bar sample generation and sample age;
+persistent action audit log; NUMA and performance/efficiency core distinction, per-core
+frequency; per-device disk and per-interface network detail; GPU VRAM/clock on Windows
+(utilization only); popout graphs and Always on Top; documented availability matrix and a
+CI performance budget; System Info firmware/board/DIMM/disk/NIC detail; startup publisher
+lookup; POSIX last logon; elevated service relaunch; Store/Flatpak/snap inventory; Deep
+Space resume and scan history; snapshot export (JSON/CSV/Markdown) and trace export to
+CSV/Markdown; the cause-correlation timeline; trusted Authenticode/notarization and stable
+GPG key; clean-VM install tests; and every Phase 7 hardening item.
+
+**Not verified at runtime:** the Linux and macOS per-core/thermal/GPU providers are built
+by CI but only their parsers are unit-tested; CI does not assert provider values.
 
 ## Global constraints
 
@@ -87,13 +123,15 @@ restart; `--version` prints the version.
 - [x] `Reading`, `Availability`, `MetricsSnapshot`, counter-rate math and process-pressure sampling.
 - [x] Sampler with configurable cadence; worker generation counter still to come.
 - [x] Pure `/proc/stat`, `/proc/meminfo` and `/proc/net/dev` parsers with fixture-based tests.
-- [ ] Provider registry and full health report.
+- [x] Provider registry and full health report (`tmog-cli --self-test`: fifteen providers,
+  warnings for absent sensors, exit 1 only on a CPU/memory failure).
 - [x] Unit tests for availability, first-sample state, zero-delta guards, counter reset and a live sampler.
 
 ### Providers (all three platforms)
 
 - [x] System-wide CPU utilisation deltas.
-- [ ] CPU per-logical-processor utilisation and frequency.
+- [x] CPU per-logical-processor utilisation and frequency (`NtQuerySystemInformation`,
+  `host_processor_info`, `/proc/stat` per-CPU deltas; per-core grid in Performance).
 - [x] Memory total/used/available.
 - [ ] Memory cached/buffers/swap composition (macOS spec: `docs/MAC_PROVIDERS.md` §1).
 - [x] macOS memory taxonomy + pressure index core and provider (spec §1-§2).
@@ -110,7 +148,8 @@ restart; `--version` prints the version.
 - [ ] Summary: top processes and mini panels.
 - [x] Summary top-process table (live Name/PID/CPU/Memory on all platforms).
 - [x] Performance: CPU, memory, network and process-pressure history plus storage capacity, with gaps for missing samples.
-- [ ] Performance: per-subsystem selectors, per-processor detail and dual-axis CPU graph.
+- [x] Performance: per-subsystem selectors and per-processor detail.
+- [ ] Performance: dual-axis CPU graph.
 - [ ] Processes: grouped tree, expand/collapse, filter, sort, selection by identity,
   detail strip, copy.
 - [x] Processes destination: tree/flat views, filter, sort, selection, detail
@@ -124,9 +163,11 @@ restart; `--version` prints the version.
 
 ### CLI
 
-- [ ] `--snapshot`: one terminal snapshot.
-- [ ] `--self-test`: per-provider report; unsupported hardware is a warning.
-- [ ] `--smoke-gui`: construct and render every page offscreen.
+- [x] `--snapshot`: one terminal snapshot (CPU, per-core summary, memory, storage,
+  network, pressure, GPU, thermal, busiest processes).
+- [x] `--self-test`: per-provider report; unsupported hardware is a warning.
+- [x] `--smoke-gui`: walk all fifteen destinations offscreen, repaint each and fail on a
+  page that does not take effect.
 
 **Acceptance:** on each platform, Summary and Processes show live values; pulling a fixture
 or killing a provider turns the affected values into an explicit unavailable state with a
@@ -139,18 +180,23 @@ on CI runners (sensor warnings allowed).
 
 **Deliverable:** the measurement pages, with parity of semantics across platforms.
 
-- [ ] Performance landing: CPU, Memory, Disks, Network, GPU selectors.
+- [x] Performance landing: CPU, Memory, Network, Storage, Process pressure, Temperature,
+  Power, GPU selectors.
 - [ ] CPU: overall, per-logical-processor, NUMA where available, performance/efficiency
   core distinction, frequency, load.
 - [ ] Memory: utilisation, pressure, composition bar, swap, history.
 - [ ] Disks: per-device and combined, read/write rates, IOPS, utilisation, capacity, model.
 - [ ] Network: per-interface and combined, RX/TX rates, totals, link state, addresses.
-- [ ] GPU: utilisation, VRAM, clock, temperature, power where providers exist (macOS spec: `docs/MAC_PROVIDERS.md` §5).
+- [x] GPU: utilisation on all three platforms (macOS IOReport, Windows PDH GPU Engine
+  counters, Linux `gpu_busy_percent`); macOS also reports wake, clock and limited share.
+  Windows has no VRAM or clock reading yet, so those fields state why they are missing.
 - [ ] Power & Freq: watts, battery state/charge/time, frequency, per-process energy where
   exposed (macOS spec: `docs/MAC_PROVIDERS.md` §4).
 - [x] Power & Freq destination: system watts, frequency, battery charge/state
   (per-process energy still open).
-- [ ] Thermals: CPU/GPU temperatures, fans, thermal pressure, sensor inventory (macOS spec: `docs/MAC_PROVIDERS.md` §3).
+- [x] Thermals: CPU temperature on all three platforms (macOS SMC sensors plus fans and
+  pressure, Windows hottest ACPI thermal zone, Linux hottest `thermal_zone*`); GPU and SSD
+  sensors are macOS-only and state so elsewhere.
 - [ ] Popout graph windows and Always on Top.
 - [ ] Availability matrix documented per platform and checked by tests.
 - [ ] Performance budget measurement recorded in CI logs.
