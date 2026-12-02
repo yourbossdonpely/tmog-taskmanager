@@ -616,7 +616,31 @@ void MainWindow::updateProviderStatus(const MetricsSnapshot &snapshot)
                               .arg(summary, processes, cadence));
 }
 
-void MainWindow::navigateTo(int destinationIndex)
+int MainWindow::destinationCount() const
+{
+    return m_destinations.size();
+}
+
+int MainWindow::currentDestination() const
+{
+    return m_pages != nullptr ? m_pages->currentIndex() : -1;
+}
+
+QWidget *MainWindow::currentPageWidget() const
+{
+    return m_pages != nullptr ? m_pages->currentWidget() : nullptr;
+}
+
+void MainWindow::showDestinationForVerification(int index)
+{
+    if (index < 0 || index >= m_destinations.size()) {
+        return;
+    }
+    // The smoke run must not overwrite the user's last destination.
+    navigateTo(index, false);
+}
+
+void MainWindow::navigateTo(int destinationIndex, bool persist)
 {
     if (destinationIndex < 0 || destinationIndex >= m_destinations.size()) {
         return;
@@ -633,9 +657,11 @@ void MainWindow::navigateTo(int destinationIndex)
         }
     }
 
-    m_settings.set(QStringLiteral("navigation/last_destination"),
-                   m_destinations.at(destinationIndex).id);
-    m_settings.save();
+    if (persist) {
+        m_settings.set(QStringLiteral("navigation/last_destination"),
+                       m_destinations.at(destinationIndex).id);
+        m_settings.save();
+    }
 }
 
 void MainWindow::updatePageHeader()

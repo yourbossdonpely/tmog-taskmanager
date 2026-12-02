@@ -178,12 +178,52 @@ int main(int argc, char **argv)
             QCoreApplication::quit();
         });
     } else if (parser.isSet(smokeOption)) {
-        // Close the window explicitly so teardown happens while the event loop is
-        // still running, instead of only in main()'s stack unwinding after quit.
-        QTimer::singleShot(400, &app, [&app, &window]() {
-            window.close();
-            QCoreApplication::quit();
-        });
+        // Walk every destination so a page that cannot construct, switch to or
+        // paint fails here instead of in front of a user. The steps are short
+        // enough that the whole walk stays well under a second of scheduled
+        // work, which keeps the run cheap on a loaded CI runner.
+        // A smaller viewport paints the same widgets for a fraction of the
+        // pixels, which keeps the walk cheap on a loaded runner.
+        window.resize(1280, 800);
+        const int destinations = window.destinationCount();
+        constexpr int stepMs = 20;
+        bool failed = destinations == 0;
+        for (int index = 0; index < destinations; ++index) {
+            QTimer::singleShot(120 + index * stepMs, &app, [&window, &failed, index]() {
+                window.showDestinationForVerification(index);
+                // Paint the page under test synchronously, plus the whole window
+                // once for the shell chrome. No processEvents() here: it would let
+                // the next step's timer fire inside this one and make the check
+                // compare against a page that has already moved on.
+                if (QWidget *page = window.currentPageWidget()) {
+                    page->repaint();
+                }
+                if (index == 0) {
+                    window.repaint();
+                }
+                if (window.currentDestination() != index) {
+                    std::fprintf(stderr,
+                                 "smoke: destination %d did not become current\n",
+                                 index);
+                    failed = true;
+                }
+            });
+        }
+        QTimer::singleShot(120 + destinations * stepMs + 200,
+                           &app,
+                           [&app, &window, &failed, destinations]() {
+                               // Close inside the event loop so teardown is not left
+                               // to stack unwinding after quit.
+                               window.close();
+                               if (failed) {
+                                   std::fprintf(stderr, "smoke: destination walk failed\n");
+                               } else {
+                                   std::fprintf(stdout,
+                                                "smoke: %d destinations rendered\n",
+                                                destinations);
+                               }
+                               QCoreApplication::exit(failed ? 1 : 0);
+                           });
     }
 
     return app.exec();

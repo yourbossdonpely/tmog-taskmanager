@@ -69,7 +69,8 @@ persists settings.
 - [x] Console companion `tmog-cli` for version output on Windows.
 - [x] `.github/workflows/ci.yml`: Windows/macOS/Ubuntu configure, build, test — green on all three.
 - [x] Unit tests for settings round-trip, theme tokens and version identity.
-- [x] GUI smoke test using the offscreen platform.
+- [x] GUI smoke test using the offscreen platform: walks all fifteen destinations,
+  repaints each page, asserts the switch took effect, and fails the run otherwise.
 
 **Acceptance:** `cmake --build` succeeds on all three CI runners; the app opens to Summary;
 the window title is exactly `Task Manager OG by Don PELY`; theme and text scale survive a
@@ -266,9 +267,10 @@ install/uninstall coverage and trusted signing remain follow-up work.
 - [ ] Crash and hang handling: watchdog, local report, no silent data loss.
 - [ ] Windows `--smoke-gui` crashed intermittently (exit 139) on heavily loaded
   runners, always at teardown and never locally in 25+ runs; the CI workflow now
-  prints the WER event with the faulting module on failure. Teardown is explicit
-  and the page worker threads are lazy since then, and the check is green — reopen
-  if it recurs and use the recorded module.
+  prints the WER event with the faulting module on failure. Teardown is explicit,
+  the page worker threads are lazy, and the walk keeps its scheduled work under a
+  second (20 ms per destination, page-only repaints, 1280x800 viewport) — reopen if
+  it recurs and use the recorded module.
 - [ ] Performance pass against the documented budget.
 - [ ] Security review: file parsing, elevation boundary, command execution, export redaction.
 - [ ] Documentation: user guide, provider availability matrix, trace format, build guide,

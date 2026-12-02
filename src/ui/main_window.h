@@ -58,6 +58,13 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(Settings &settings, QWidget *parent = nullptr);
 
+    // Verification hooks for --smoke-gui: walk every destination and paint it
+    // without persisting the navigation choice.
+    int destinationCount() const;
+    int currentDestination() const;
+    QWidget *currentPageWidget() const;
+    void showDestinationForVerification(int index);
+
 private:
     void buildDestinations();
     void buildSidebar();
@@ -70,7 +77,7 @@ private:
     void showAppMenu();
     void sampleNow();
     void updateProviderStatus(const MetricsSnapshot &snapshot);
-    void navigateTo(int destinationIndex);
+    void navigateTo(int destinationIndex, bool persist = true);
     void openPalette();
     void openSettings();
     void showAbout();
