@@ -532,10 +532,12 @@ void readCoresLinux(PlatformState &state, MetricsSnapshot &snapshot)
         return;
     }
 
-    snapshot.cores.reserve(current.size());
-    for (int index = 0; index < current.size(); ++index) {
+    // Compare against the previous sample's count, not the vector being filled.
+    const int coreCount = current.size();
+    snapshot.cores.reserve(coreCount);
+    for (int index = 0; index < coreCount; ++index) {
         const QString label = QStringLiteral("CPU %1").arg(index);
-        if (!state.hasCoreCpu || state.coreCpu.size() != current.size()) {
+        if (!state.hasCoreCpu || state.coreCpu.size() != coreCount) {
             snapshot.cores.append(
                 CoreLoad{label, Reading::pending(QStringLiteral("Collecting first CPU delta"))});
             continue;

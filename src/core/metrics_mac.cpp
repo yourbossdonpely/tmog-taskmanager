@@ -1585,9 +1585,10 @@ void readCoresMac(PlatformState &state, MetricsSnapshot &snapshot)
     }
 
     const auto *loads = reinterpret_cast<const processor_cpu_load_info_data_t *>(info);
+    const int coreCount = static_cast<int>(cpuCount);
     QVector<CpuTimes> current;
-    current.reserve(static_cast<int>(cpuCount));
-    snapshot.cores.reserve(static_cast<int>(cpuCount));
+    current.reserve(coreCount);
+    snapshot.cores.reserve(coreCount);
     for (natural_t index = 0; index < cpuCount; ++index) {
         CpuTimes times;
         times.user = loads[index].cpu_ticks[CPU_STATE_USER];
@@ -1597,7 +1598,8 @@ void readCoresMac(PlatformState &state, MetricsSnapshot &snapshot)
         current.append(times);
 
         const QString label = QStringLiteral("CPU %1").arg(index);
-        if (!state.hasCoreCpu || state.coreCpu.size() != current.size()) {
+        // Compare against the previous sample's count, not the vector being filled.
+        if (!state.hasCoreCpu || state.coreCpu.size() != coreCount) {
             snapshot.cores.append(
                 CoreLoad{label, Reading::pending(QStringLiteral("Collecting first CPU delta"))});
             continue;
