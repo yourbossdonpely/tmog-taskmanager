@@ -24,6 +24,13 @@ add_library(tmog_core STATIC
     src/core/audit.h
     src/core/benchmark.cpp
     src/core/benchmark.h
+    src/core/deep_space.cpp
+    src/core/deep_space.h
+    src/core/drivers.h
+    src/core/drivers_parse.cpp
+    src/core/drivers_parse.h
+    src/core/flight_recorder.cpp
+    src/core/flight_recorder.h
     src/core/settings.cpp
     src/core/settings.h
     src/core/version.h
@@ -45,16 +52,19 @@ target_link_libraries(tmog_core PUBLIC Qt6::Core Qt6::Gui)
 if(WIN32)
     target_sources(tmog_core PRIVATE src/core/metrics_win.cpp src/core/actions_win.cpp
         src/core/app_actions_win.cpp
+        src/core/drivers_win.cpp
         src/core/service_actions_win.cpp
         src/core/startup_win.cpp)
     target_compile_definitions(tmog_core PRIVATE _WIN32_WINNT=0x0601)
-    target_link_libraries(tmog_core PRIVATE iphlpapi pdh psapi dxgi ws2_32 wtsapi32 netapi32)
+    target_link_libraries(tmog_core PRIVATE iphlpapi pdh psapi dxgi ws2_32 wtsapi32 netapi32
+        version wintrust)
 elseif(APPLE)
     enable_language(OBJCXX)
     target_sources(tmog_core PRIVATE src/core/metrics_mac.cpp src/core/metrics_mac_thermal.mm
         src/core/actions_posix.cpp
         src/core/users_posix.cpp
         src/core/app_actions_mac.cpp
+        src/core/drivers_mac.cpp
         src/core/service_actions_mac.cpp
         src/core/startup_mac.cpp)
     target_link_libraries(tmog_core PRIVATE "-framework IOKit" "-framework Foundation")
@@ -62,6 +72,7 @@ elseif(UNIX)
     target_sources(tmog_core PRIVATE src/core/metrics_linux.cpp src/core/actions_posix.cpp
         src/core/users_posix.cpp
         src/core/app_actions_linux.cpp
+        src/core/drivers_linux.cpp
         src/core/service_actions_linux.cpp
         src/core/startup_linux.cpp)
 endif()
@@ -116,6 +127,12 @@ qt_add_executable(TaskManagerOG
     src/ui/benchmarks_page.h
     src/ui/app_history_page.cpp
     src/ui/app_history_page.h
+    src/ui/deep_space_page.cpp
+    src/ui/deep_space_page.h
+    src/ui/drivers_page.cpp
+    src/ui/drivers_page.h
+    src/ui/flight_recorder_page.cpp
+    src/ui/flight_recorder_page.h
     src/ui/installed_apps_page.cpp
     src/ui/installed_apps_page.h
     src/ui/services_page.cpp

@@ -9,6 +9,9 @@
 #include "ui/app_history_page.h"
 #include "ui/benchmarks_page.h"
 #include "ui/connections_page.h"
+#include "ui/deep_space_page.h"
+#include "ui/drivers_page.h"
+#include "ui/flight_recorder_page.h"
 #include "ui/performance_page.h"
 #include "ui/processes_page.h"
 #include "ui/power_page.h"
@@ -430,6 +433,15 @@ void MainWindow::buildPages()
         } else if (destination.id == QStringLiteral("benchmarks")) {
             m_benchmarksPage = new BenchmarksPage(m_pages);
             m_pages->addWidget(m_benchmarksPage);
+        } else if (destination.id == QStringLiteral("deep-space")) {
+            m_deepSpacePage = new DeepSpacePage(m_pages);
+            m_pages->addWidget(m_deepSpacePage);
+        } else if (destination.id == QStringLiteral("drivers")) {
+            m_driversPage = new DriversPage(m_pages);
+            m_pages->addWidget(m_driversPage);
+        } else if (destination.id == QStringLiteral("flight-recorder")) {
+            m_flightRecorderPage = new FlightRecorderPage(m_pages);
+            m_pages->addWidget(m_flightRecorderPage);
         } else {
             m_pages->addWidget(new DestinationPage(destination.title,
                                                    destination.note,
@@ -526,7 +538,7 @@ void MainWindow::sampleNow()
     if (!m_summaryPage || !m_performancePage || !m_processesPage || !m_powerPage
         || !m_systemInfoPage || !m_startupPage || !m_connectionsPage
         || !m_benchmarksPage || !m_appHistoryPage || !m_usersPage
-        || !m_servicesPage || !m_installedAppsPage) {
+        || !m_servicesPage || !m_installedAppsPage || !m_flightRecorderPage) {
         return;
     }
 
@@ -544,6 +556,7 @@ void MainWindow::sampleNow()
     m_usersPage->apply(m_lastSnapshot);
     m_servicesPage->apply(m_lastSnapshot);
     m_installedAppsPage->apply(m_lastSnapshot);
+    m_flightRecorderPage->apply(m_lastSnapshot);
     updateProviderStatus(m_lastSnapshot);
 }
 
@@ -744,6 +757,15 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
     }
     if (m_installedAppsPage) {
         m_installedAppsPage->setTheme(activeTheme);
+    }
+    if (m_deepSpacePage) {
+        m_deepSpacePage->setTheme(activeTheme);
+    }
+    if (m_driversPage) {
+        m_driversPage->setTheme(activeTheme);
+    }
+    if (m_flightRecorderPage) {
+        m_flightRecorderPage->setTheme(activeTheme);
     }
     if (m_statusLeft) {
         if (m_hasSnapshot) {

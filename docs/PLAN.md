@@ -8,11 +8,12 @@ provider sets. See [DESIGN.md](DESIGN.md).
 
 **Status:** `v0.1.0` prerelease shipped with Windows, universal macOS and Linux packages.
 The foundation shell and live CPU, memory, storage, network and process-pressure providers
-are implemented, along with twelve live destinations: Summary, Performance, Processes,
-Power and Frequency, System Information, Startup Apps, Connections, Installed Apps,
-Services, Users, App History and Benchmarks. Flight Recorder, Drivers and Deep Space are
-still free module shells; the checklist below records what remains open in each phase. See
-[RELEASING.md](RELEASING.md) for the current release contract and limitations.
+are implemented, and all fifteen destinations now have real providers: Summary,
+Performance, Processes, System Information, App History, Startup Apps, Users, Services,
+Power and Frequency, Flight Recorder, Connections, Installed Apps, Drivers, Deep Space and
+Benchmarks. The remaining open work is depth inside each destination (per-core CPU,
+composition on every platform, GPU and thermal detail, persistent audit logging), not
+missing pages. See [RELEASING.md](RELEASING.md) for the release contract and limitations.
 
 ## Global constraints
 
@@ -208,14 +209,19 @@ denied operations produce a specific message and leave state unchanged.
   confirmation.
 - [x] Installed Apps destination: registry/dpkg/rpm/bundle inventory with size,
   confirmed uninstall on a worker thread, audit strip (Store/Flatpak/snap open).
-- [ ] Deep Space: scan a chosen root, largest folders/files, treemap or bar view, cancel and
-  resume, scan history.
+- [x] Drivers destination: SCM drivers with version, publisher and WinVerifyTrust
+  signature state on Windows; /proc/modules plus sysfs version on Linux; kmutil or
+  kextstat inventory on macOS.
+- [x] Deep Space: scan a chosen root, largest folders/files, share ranking, cancel.
+  (Resume and scan history remain open.)
 - [ ] Benchmarks: CPU, memory, disk and GPU microbenchmarks; local only; no upload; results
   stored locally; clear methodology text.
 - [x] Benchmarks destination: CPU-ST/MT, memory, disk, raster and GL-fill suite on a worker
   thread with cancel, local JSON history, and published methodology text.
-- [ ] Flight Recorder: record, save, open, scrub, replay; `.tmx` schema documented.
+- [x] Flight Recorder: record, save, open, scrub and play back a `.tmx` trace with
+  schema validation and a sample cap.
 - [ ] Snapshot export: JSON, CSV and Markdown, with redaction options.
+- [ ] Trace export to CSV/Markdown and cross-platform replay verification.
 - [ ] Trace validation: schema version, size limit, no path traversal, no code execution.
 - [ ] Cause correlation timeline: aligned CPU/memory/disk/network/thermal events with the
   responsible process (our differentiator).

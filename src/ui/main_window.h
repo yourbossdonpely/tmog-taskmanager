@@ -25,6 +25,9 @@ namespace tmog::ui {
 class AppHistoryPage;
 class BenchmarksPage;
 class ConnectionsPage;
+class DeepSpacePage;
+class DriversPage;
+class FlightRecorderPage;
 class InstalledAppsPage;
 class LineIcon;
 class NavDelegate;
@@ -93,6 +96,9 @@ private:
     AppHistoryPage *m_appHistoryPage = nullptr;
     BenchmarksPage *m_benchmarksPage = nullptr;
     ConnectionsPage *m_connectionsPage = nullptr;
+    DeepSpacePage *m_deepSpacePage = nullptr;
+    DriversPage *m_driversPage = nullptr;
+    FlightRecorderPage *m_flightRecorderPage = nullptr;
     StartupPage *m_startupPage = nullptr;
     SummaryPage *m_summaryPage = nullptr;
     PerformancePage *m_performancePage = nullptr;

@@ -161,6 +161,14 @@ first (minimums 100/100/60); cards never clip text rows.
 - Installed Apps: software table (name, version, publisher, size, installed
   date, location) with total size, Uninstall action with confirmation and a
   Recent-actions audit strip.
-- Remaining modules: measured header + table/cards + detail strip as each
-  provider lands; until then the free-module placeholder states the work as
-  planned.
+- Drivers: driver table (name, version, publisher, state, start type,
+  signature state) with filter, Refresh on a worker thread, detail strip and
+  copy actions.
+- Deep Space: root picker, Scan/Cancel with live progress, size and share
+  ranking with a proportion bar, detail strip, and explicit cancelled and
+  skipped states.
+- Flight Recorder: Record/Stop, Save and Open for `.tmx` traces, a CPU and
+  memory chart across the whole trace, a timeline slider with Play/Pause, and
+  the busiest processes for the selected sample.
+- Module placeholder: the shared free-module page is kept as the fallback for
+  any future destination, but no shipped destination uses it.

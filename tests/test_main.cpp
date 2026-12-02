@@ -1,6 +1,9 @@
 #include "core/app_actions.h"
 #include "core/audit.h"
 #include "core/benchmark.h"
+#include "core/deep_space.h"
+#include "core/drivers_parse.h"
+#include "core/flight_recorder.h"
 #include "core/metrics.h"
 #include "core/service_actions.h"
 #include "core/metrics_parse.h"
@@ -21,6 +24,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QHash>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -1633,6 +1637,142 @@ void testAppHistory()
     }
 }
 
+void testDeepSpace()
+{
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    QDir root(dir.path());
+    CHECK(root.mkpath(QStringLiteral("big")));
+    CHECK(root.mkpath(QStringLiteral("small/nested")));
+    {
+        QFile big(root.filePath(QStringLiteral("big/payload.bin")));
+        CHECK(big.open(QIODevice::WriteOnly));
+        big.write(QByteArray(64000, 'a'));
+    }
+    {
+        QFile smallFile(root.filePath(QStringLiteral("small/nested/note.txt")));
+        CHECK(smallFile.open(QIODevice::WriteOnly));
+        smallFile.write(QByteArray(1000, 'b'));
+    }
+
+    const tmog::DeepSpaceResult result = tmog::scanDeepSpace(root.absolutePath());
+    CHECK(result.error.isEmpty());
+    CHECK(!result.cancelled);
+    CHECK(result.fileCount == 2);
+    CHECK(result.folderCount >= 3);
+    CHECK(result.totalBytes == 65000);
+    CHECK(!result.largest.isEmpty());
+    CHECK(result.largest.first().path.endsWith(QStringLiteral("big")));
+    CHECK(result.largest.first().bytes == 64000);
+
+    // A cancelled scan keeps its partial totals and says it was stopped.
+    std::atomic_bool cancel{true};
+    const tmog::DeepSpaceResult stopped = tmog::scanDeepSpace(root.absolutePath(), &cancel);
+    CHECK(stopped.cancelled);
+
+    const tmog::DeepSpaceResult missing =
+        tmog::scanDeepSpace(root.filePath(QStringLiteral("no-such-folder")));
+    CHECK(!missing.error.isEmpty());
+}
+
+void testDriverParsers()
+{
+    const QByteArray procModules =
+        "nvidia 12345678 12 nvidia_modeset Live 0x0000000000000000\n"
+        "snd_hda_intel 65536 3 - Live 0x0000000000000000\n"
+        "truncated row\n";
+    const QVector<tmog::ProcModuleRow> modules = tmog::parseProcModules(procModules);
+    CHECK(modules.size() == 2);
+    CHECK(modules.at(0).name == QStringLiteral("nvidia"));
+    CHECK(modules.at(0).sizeBytes == 12345678ULL);
+    CHECK(modules.at(0).refCount == 12);
+    CHECK(modules.at(0).dependencies == QStringLiteral("nvidia_modeset"));
+    CHECK(modules.at(0).state == QStringLiteral("Live"));
+    CHECK(modules.at(1).dependencies == QStringLiteral("-"));
+
+    const QByteArray kextTable =
+        "Index Refs Address            Size       Wired      Name (Version) UUID <Linked Against>\n"
+        "  12    2 0xfffffff00a000000 0x123000   0x123000   "
+        "com.apple.driver.AppleSMC (1.2.3) "
+        "ABCDEF01-2345-6789-ABCD-EF0123456789 <8 7>\n";
+    const QVector<tmog::KextRow> kexts = tmog::parseKextTable(kextTable);
+    CHECK(kexts.size() == 1);
+    if (kexts.size() == 1) {
+        CHECK(kexts.at(0).name == QStringLiteral("com.apple.driver.AppleSMC"));
+        CHECK(kexts.at(0).version == QStringLiteral("1.2.3"));
+        CHECK(kexts.at(0).refCount == 2);
+        CHECK(kexts.at(0).sizeBytes == 0x123000ULL);
+        CHECK(kexts.at(0).wired);
+        CHECK(kexts.at(0).uuid == QStringLiteral("ABCDEF01-2345-6789-ABCD-EF0123456789"));
+    }
+}
+
+void testFlightRecorder()
+{
+    tmog::MetricsSnapshot snapshot;
+    snapshot.cpuPercent = tmog::Reading::available(37.5);
+    snapshot.memoryPercent = tmog::Reading::available(61.0);
+    snapshot.processPressure = tmog::Reading::available(0.4);
+    snapshot.processCount = 210;
+    snapshot.memoryUsedBytes = 8ULL * 1024 * 1024 * 1024;
+    tmog::ProcessInfo busy;
+    busy.pid = 42;
+    busy.name = QStringLiteral("chrome");
+    busy.cpuPercent = 12.5;
+    busy.rssBytes = 512ULL * 1024 * 1024;
+    tmog::ProcessInfo quiet;
+    quiet.pid = 7;
+    quiet.name = QStringLiteral("idle");
+    quiet.cpuPercent = 0.0;
+    snapshot.processes = {busy, quiet};
+
+    tmog::FlightTrace trace =
+        tmog::traceStart(QStringLiteral("Task Manager OG by Don PELY"), QStringLiteral("test"), 1000);
+    CHECK(tmog::traceAppend(trace, snapshot, 0));
+    CHECK(tmog::traceAppend(trace, snapshot, 1000));
+    CHECK(trace.samples.size() == 2);
+    CHECK(trace.samples.at(0).headline == QStringLiteral("chrome"));
+    CHECK(trace.samples.at(0).topProcesses.size() == 2);
+    CHECK(tmog::traceDurationMs(trace) == 1000);
+    CHECK(tmog::traceSummary(trace).contains(QStringLiteral("2 samples")));
+
+    const QByteArray json = QJsonDocument(tmog::traceToJson(trace)).toJson();
+    QString error = QStringLiteral("unset");
+    const std::optional<tmog::FlightTrace> loaded = tmog::traceFromJson(json, &error);
+    CHECK(loaded.has_value());
+    CHECK(error.isEmpty());
+    if (loaded) {
+        CHECK(loaded->samples.size() == 2);
+        CHECK(loaded->samples.at(0).cpu.value == 37.5);
+        CHECK(loaded->samples.at(0).headline == QStringLiteral("chrome"));
+        CHECK(loaded->samples.at(1).offsetMs == 1000);
+        CHECK(loaded->samples.at(0).processCount == 210);
+    }
+
+    QString reason;
+    CHECK(!tmog::traceFromJson("{\"schema\":\"other\",\"version\":1,\"samples\":[]}", &reason));
+    CHECK(!reason.isEmpty());
+    CHECK(!tmog::traceFromJson("{\"schema\":\"tmog-trace\",\"version\":2,\"samples\":[]}", &reason));
+    CHECK(!tmog::traceFromJson("not json at all", &reason));
+    CHECK(!tmog::traceFromJson(json, &reason, 16));
+
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("trace.tmx"));
+    CHECK(tmog::traceSave(path, trace, &reason));
+    const std::optional<tmog::FlightTrace> reloaded = tmog::traceLoad(path, &reason);
+    CHECK(reloaded.has_value());
+    if (reloaded) {
+        CHECK(reloaded->samples.size() == trace.samples.size());
+        CHECK(reloaded->cadenceMs == trace.cadenceMs);
+    }
+
+    tmog::FlightTrace capped =
+        tmog::traceStart(QStringLiteral("p"), QStringLiteral("t"), 1000);
+    CHECK(tmog::traceAppend(capped, snapshot, 0, 1));
+    CHECK(!tmog::traceAppend(capped, snapshot, 1000, 1));
+}
+
 void testLiveSampler()
 {
     QTemporaryDir liveHistoryDir;
@@ -1751,6 +1891,9 @@ int main(int argc, char **argv)
     testUsers();
     testAppHistory();
     testProcParsers();
+    testDeepSpace();
+    testDriverParsers();
+    testFlightRecorder();
     testLiveSampler();
 
     if (failures != 0) {

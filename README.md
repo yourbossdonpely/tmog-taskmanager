@@ -9,12 +9,14 @@ Task Manager OG idea: one precise instrument that shows what the machine is doin
 process is responsible, and why it feels slow.
 
 > **Status: pre-alpha.** Live CPU, memory, storage, network and process-pressure readings
-> build and pass CI on Windows, macOS and Linux. Twelve of the fifteen destinations are
-> implemented with live providers: Summary, Performance, Processes, Power and Frequency,
-> System Information, Startup Apps, Connections, Installed Apps, Services, Users, App
-> History and Benchmarks. Flight Recorder, Drivers and Deep Space are still free module
-> shells. The first tagged prerelease, **v0.1.0**, ships Windows, universal macOS and Linux
-> packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
+> build and pass CI on Windows, macOS and Linux. All fifteen destinations are implemented
+> with live providers: Summary, Performance, Processes, System Information, App History,
+> Startup Apps, Users, Services, Power and Frequency, Flight Recorder, Connections,
+> Installed Apps, Drivers, Deep Space and Benchmarks. Flight Recorder records, saves and
+> replays a local `.tmx` trace; Deep Space scans disk usage on a cancellable worker; Drivers
+> reads the driver inventory with version, publisher and signature state where the platform
+> exposes it. The first tagged prerelease, **v0.1.0**, ships Windows, universal macOS and
+> Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
 
 ![Task Manager OG by Don PELY Summary](docs/preview-shell.png)
 
@@ -76,6 +78,16 @@ confirmations, and a Recent-actions audit strip.*
 
 *Installed Apps: software inventory with sizes and install dates, plus a
 confirmed uninstall entry point.*
+
+![Task Manager OG by Don PELY Deep Space](docs/preview-deep-space.png)
+
+*Deep Space: a cancellable local scan of a chosen folder, ranked by size, with an explicit
+cancelled and skipped state instead of a silent partial total.*
+
+![Task Manager OG by Don PELY Flight Recorder](docs/preview-flight-recorder.png)
+
+*Flight Recorder: record the snapshot stream, save it as a `.tmx` trace, then scrub or play
+back CPU, memory, pressure and the busiest processes at any moment.*
 
 ![Task Manager OG by Don PELY Light theme](docs/preview-light.png)
 
