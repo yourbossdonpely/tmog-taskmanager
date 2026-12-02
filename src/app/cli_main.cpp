@@ -93,11 +93,26 @@ QString pad(const QString &text, int width)
     return text.leftJustified(width, QLatin1Char(' '));
 }
 
-// Two samples are needed for the counter deltas that back CPU utilization.
+// Counter deltas need two samples. A sampler can already hold an aggregate CPU
+// reading while the per-core counter still needs its own delta, so both are
+// checked before the report is printed.
+bool needsAnotherSample(const MetricsSnapshot &snapshot)
+{
+    if (!snapshot.cpuPercent.hasValue()) {
+        return true;
+    }
+    for (const tmog::CoreLoad &core : snapshot.cores) {
+        if (!core.percent.hasValue()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 MetricsSnapshot settledSnapshot(MetricsSampler &sampler)
 {
     MetricsSnapshot snapshot = sampler.sample();
-    if (!snapshot.cpuPercent.hasValue()) {
+    if (needsAnotherSample(snapshot)) {
         QThread::msleep(350);
         snapshot = sampler.sample();
     }
