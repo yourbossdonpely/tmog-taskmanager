@@ -15,9 +15,9 @@ process is responsible, and why it feels slow.
 > Installed Apps, Drivers, Deep Space and Benchmarks. Flight Recorder records, saves and
 > replays a local `.tmx` trace; Deep Space scans disk usage on a cancellable worker; Drivers
 > reads the service inventory with version, publisher and signature state, plus a PnP device
-> inventory with an on-demand Windows Update availability check on Windows. The first tagged
-> prerelease, **v0.1.0**, ships Windows, universal macOS and
-> Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
+> inventory with an on-demand Windows Update availability check on Windows. The latest tagged
+> prerelease, **v0.2.0**, ships Windows, universal macOS and
+> Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.2.0).
 
 ![Task Manager OG by Don PELY Summary](docs/preview-shell.png)
 
@@ -174,7 +174,7 @@ source counts runnable threads, queued threads or running processes.
 
 ## Download
 
-The [`v0.1.0` prerelease](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0)
+The [`v0.2.0` prerelease](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.2.0)
 contains fifteen assets:
 
 | Platform | Packages |
