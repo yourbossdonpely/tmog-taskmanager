@@ -29,11 +29,14 @@ chmod +x "$linuxdeploy" "$qt_plugin" "$appimagetool"
 ln -sf "$qt_plugin" "$work/linuxdeploy-plugin-qt"
 export PATH="$work:$qt/bin:$PATH"
 
+# linuxdeploy matches --icon-file against the desktop file's Icon entry, so the
+# file must be named task-manager-og.* (logo.svg alone fails the lookup).
+cp "$root/assets/icons/logo.svg" "$work/task-manager-og.svg"
 "$linuxdeploy" \
     --appdir "$appdir" \
     --executable "$root/build/TaskManagerOG" \
     --desktop-file "$root/packaging/linux/task-manager-og.desktop" \
-    --icon-file "$root/assets/icons/logo.svg" \
+    --icon-file "$work/task-manager-og.svg" \
     --plugin qt
 
 cp "$root/assets/icons/hicolor/256.png" "$appdir/task-manager-og.png"
