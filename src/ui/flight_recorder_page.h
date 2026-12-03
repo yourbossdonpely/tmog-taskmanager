@@ -32,6 +32,7 @@ private slots:
     void toggleRecording();
     void saveTrace();
     void openTrace();
+    void exportTrace();
     void togglePlayback();
     void scrubTo(int index);
 
@@ -44,6 +45,7 @@ private:
     QPushButton *m_recordButton = nullptr;
     QPushButton *m_saveButton = nullptr;
     QPushButton *m_openButton = nullptr;
+    QPushButton *m_exportButton = nullptr;
     QPushButton *m_playButton = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_summary = nullptr;

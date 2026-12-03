@@ -1217,6 +1217,72 @@ bool pdhSamples(PlatformState::WinPdhCounter &slot,
     return true;
 }
 
+bool pdhByteCounter(PlatformState::WinPdhCounter &slot, const wchar_t *path, double &out)
+{
+    slot.path = path;
+    QVector<QPair<QString, double>> samples;
+    QString error;
+    if (!pdhSamples(slot, samples, error) || samples.isEmpty()) {
+        return false;
+    }
+    out = samples.first().second;
+    return true;
+}
+
+void readMemoryTaxonomy(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    // Runs after process enumeration: the compressed bucket reads the Memory
+    // Compression working set. Any failure degrades to the old total-only
+    // shape (complete stays false); PDH priming makes the first tick one.
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    PERFORMANCE_INFORMATION performance{};
+    performance.cb = sizeof(performance);
+    double standbyReserve = 0.0;
+    double standbyNormal = 0.0;
+    double standbyCore = 0.0;
+    double modified = 0.0;
+    double cache = 0.0;
+    double pagefilePct = 0.0;
+    // Attempt every counter each sample (no short-circuit): PDH slots prime
+    // independently, so chaining with && would stagger readiness over ticks.
+    bool pdhOk = true;
+    pdhOk = pdhByteCounter(state.winStandbyReserve, L"\\Memory\\Standby Cache Reserve Bytes", standbyReserve) && pdhOk;
+    pdhOk = pdhByteCounter(state.winStandbyNormal, L"\\Memory\\Standby Cache Normal Priority Bytes", standbyNormal) && pdhOk;
+    pdhOk = pdhByteCounter(state.winStandbyCore, L"\\Memory\\Standby Cache Core Bytes", standbyCore) && pdhOk;
+    pdhOk = pdhByteCounter(state.winModifiedList, L"\\Memory\\Modified Page List Bytes", modified) && pdhOk;
+    pdhOk = pdhByteCounter(state.winCacheBytes, L"\\Memory\\Cache Bytes", cache) && pdhOk;
+    pdhOk = pdhByteCounter(state.winPagefileUsage, L"\\Paging File(_Total)\\% Usage", pagefilePct) && pdhOk;
+    // The compression process rejects memory queries, but PDH exposes its
+    // working set without a handle. It joins the gate: complete means every
+    // bucket below was measured on this tick.
+    double compressionWs = 0.0;
+    pdhOk = pdhByteCounter(state.winCompressionWs, L"\\Process(Memory Compression)\\Working Set", compressionWs) && pdhOk;
+    const bool ok = GlobalMemoryStatusEx(&memory) && GetPerformanceInfo(&performance, sizeof(performance))
+        && performance.PageSize > 0 && pdhOk;
+    if (!ok) {
+        snapshot.memoryTaxonomy = MemoryTaxonomy{};
+        snapshot.memoryTaxonomy.totalBytes = snapshot.memoryTotalBytes;
+        return;
+    }
+    const quint64 compressed =
+        compressionWs > 0.0 ? static_cast<quint64>(compressionWs) : 0;
+    const quint64 pageSize = performance.PageSize;
+    WindowsMemoryInput input;
+    input.totalPhys = memory.ullTotalPhys;
+    input.availPhys = memory.ullAvailPhys;
+    input.standbyBytes = static_cast<quint64>(qMax(0.0, standbyReserve + standbyNormal + standbyCore));
+    input.modifiedBytes = static_cast<quint64>(qMax(0.0, modified));
+    input.cacheBytes = static_cast<quint64>(qMax(0.0, cache));
+    input.kernelNonpagedBytes = static_cast<quint64>(performance.KernelNonpaged) * pageSize;
+    input.compressedBytes = compressed;
+    input.pagefileUsagePct = pagefilePct;
+    input.pagefileBytes = memory.ullTotalPageFile > memory.ullTotalPhys
+        ? memory.ullTotalPageFile - memory.ullTotalPhys
+        : 0;
+    snapshot.memoryTaxonomy = computeWindowsMemoryTaxonomy(input);
+}
+
 // Engine instances look like
 // pid_1234_luid_0x00000000_0x0000C4E3_phys_0_eng_0_engtype_3D, so the LUID part
 // identifies the adapter a counter belongs to.
@@ -1352,10 +1418,9 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
         snapshot.memoryPercent = Reading::unavailable(QStringLiteral("GlobalMemoryStatusEx failed"));
     }
 
-    // Partial taxonomy: Windows exposes no honest per-bucket split from
-    // public APIs (no compressed/file-cache counters), so only the total
-    // carries meaning and complete stays false. See docs/MAC_PROVIDERS.md §12.
-    snapshot.memoryTaxonomy.totalBytes = snapshot.memoryTotalBytes;
+    // Full per-bucket taxonomy from documented APIs; degrades to
+    // total-only (complete stays false) while PDH primes or on any failure.
+    readMemoryTaxonomy(state, snapshot);
 
     // Pressure index: the tighter of used% and commit charge %. Commit near
     // the limit means allocation failures are imminent even when RAM looks

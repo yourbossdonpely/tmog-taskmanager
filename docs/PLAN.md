@@ -133,7 +133,8 @@ restart; `--version` prints the version.
 - [x] CPU per-logical-processor utilisation and frequency (`NtQuerySystemInformation`,
   `host_processor_info`, `/proc/stat` per-CPU deltas; per-core grid in Performance).
 - [x] Memory total/used/available.
-- [ ] Memory cached/buffers/swap composition (macOS spec: `docs/MAC_PROVIDERS.md` §1).
+- [x] Memory cached/buffers/swap composition with taxonomy fixture tests on all three
+  platforms.
 - [x] macOS memory taxonomy + pressure index core and provider (spec §1-§2).
 - [x] Process pressure: runnable/queued work per logical CPU and total process count.
 - [ ] Process enumeration details (PID, PPID, user, CPU time, memory, threads, command line).
@@ -256,9 +257,11 @@ denied operations produce a specific message and leave state unchanged.
   confirmation.
 - [x] Installed Apps destination: registry/dpkg/rpm/bundle inventory with size,
   confirmed uninstall on a worker thread, audit strip (Store/Flatpak/snap open).
-- [x] Drivers destination: SCM drivers with version, publisher and WinVerifyTrust
-  signature state on Windows; /proc/modules plus sysfs version on Linux; kmutil or
-  kextstat inventory on macOS.
+- [x] Drivers destination: SCM drivers with version, publisher and embedded/catalog
+  signature state on Windows, plus a PnP device inventory with installed-driver
+  metadata, an on-demand Windows Update availability check and per-device driver
+  package backup; /proc/modules plus sysfs version on Linux; kmutil or kextstat
+  inventory on macOS.
 - [x] Deep Space: scan a chosen root, largest folders/files, share ranking, cancel.
   (Resume and scan history remain open.)
 - [ ] Benchmarks: CPU, memory, disk and GPU microbenchmarks; local only; no upload; results
@@ -268,7 +271,8 @@ denied operations produce a specific message and leave state unchanged.
 - [x] Flight Recorder: record, save, open, scrub and play back a `.tmx` trace with
   schema validation and a sample cap.
 - [ ] Snapshot export: JSON, CSV and Markdown, with redaction options.
-- [ ] Trace export to CSV/Markdown and cross-platform replay verification.
+- [x] Trace export to CSV/Markdown (explicit states, atomic write, golden tests).
+- [ ] Cross-platform replay verification (needs a second platform).
 - [ ] Trace validation: schema version, size limit, no path traversal, no code execution.
 - [ ] Cause correlation timeline: aligned CPU/memory/disk/network/thermal events with the
   responsible process (our differentiator).

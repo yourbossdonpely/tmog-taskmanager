@@ -84,4 +84,26 @@ QVector<DriverInfo> enumerateDrivers(QString &error)
     return out;
 }
 
+QVector<PnpDeviceInfo> enumeratePnpDevices(QString &error)
+{
+    error = QStringLiteral("PnP device inventory is only available on Windows.");
+    return {};
+}
+
+QVector<WuDriverOffer> queryWuDriverOffers(QString &error)
+{
+    error = QStringLiteral("The Windows Update driver check is only available on Windows.");
+    return {};
+}
+
+DriverBackupResult backupDriverPackage(const QString &infName,
+                                       const QString &destDir,
+                                       QString &error)
+{
+    Q_UNUSED(infName);
+    Q_UNUSED(destDir);
+    error = QStringLiteral("Driver backup is only available on Windows.");
+    return {};
+}
+
 } // namespace tmog

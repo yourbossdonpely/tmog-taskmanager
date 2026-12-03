@@ -291,4 +291,173 @@ QString traceSummary(const FlightTrace &trace)
         .arg(trace.cadenceMs);
 }
 
+namespace {
+
+QString availabilityWord(Availability state)
+{
+    switch (state) {
+    case Availability::Available:
+        return QStringLiteral("available");
+    case Availability::Pending:
+        return QStringLiteral("pending");
+    case Availability::Unavailable:
+        return QStringLiteral("unavailable");
+    case Availability::Denied:
+        return QStringLiteral("denied");
+    }
+    return QStringLiteral("unavailable");
+}
+
+QString csvCell(const QString &text)
+{
+    if (!text.contains(QLatin1Char(','))
+        && !text.contains(QLatin1Char('"'))
+        && !text.contains(QLatin1Char('\n'))
+        && !text.contains(QLatin1Char('\r'))) {
+        return text;
+    }
+    QString escaped = text;
+    escaped.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+    return QStringLiteral("\"%1\"").arg(escaped);
+}
+
+QString markdownCell(QString text)
+{
+    text.replace(QLatin1Char('|'), QStringLiteral("\\|"));
+    text.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    text.replace(QLatin1Char('\r'), QString());
+    return text;
+}
+
+QString readingCell(const Reading &reading, int precision)
+{
+    if (!reading.hasValue()) {
+        return availabilityWord(reading.state);
+    }
+    return QStringLiteral("%1%").arg(reading.value, 0, 'f', precision);
+}
+
+void appendCsvSample(QString &out, const TraceSample &sample)
+{
+    out += QString::number(sample.offsetMs);
+    out += QLatin1Char(',') + availabilityWord(sample.cpu.state);
+    out += QLatin1Char(',');
+    if (sample.cpu.hasValue()) {
+        out += QString::number(sample.cpu.value, 'f', 1);
+    }
+    out += QLatin1Char(',') + availabilityWord(sample.memory.state);
+    out += QLatin1Char(',');
+    if (sample.memory.hasValue()) {
+        out += QString::number(sample.memory.value, 'f', 1);
+    }
+    out += QLatin1Char(',') + availabilityWord(sample.pressure.state);
+    out += QLatin1Char(',');
+    if (sample.pressure.hasValue()) {
+        out += QString::number(sample.pressure.value, 'f', 2);
+    }
+    out += QLatin1Char(',') + QString::number(sample.processCount);
+    out += QLatin1Char(',') + QString::number(sample.memoryUsedBytes);
+    out += QLatin1Char(',') + csvCell(sample.headline);
+    out += QLatin1Char(',');
+    if (!sample.topProcesses.isEmpty()) {
+        const TraceProcess &top = sample.topProcesses.first();
+        out += QString::number(top.pid);
+        out += QLatin1Char(',') + QString::number(top.cpuPercent, 'f', 1);
+        out += QLatin1Char(',') + QString::number(top.rssBytes);
+    } else {
+        out += QStringLiteral(",,");
+    }
+    out += QLatin1Char('\n');
+}
+
+bool writeExport(const QString &path, const QString &text, QString *error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (error != nullptr) {
+            *error = QStringLiteral("Could not write %1: %2").arg(path, file.errorString());
+        }
+        return false;
+    }
+    if (file.write(text.toUtf8()) < 0) {
+        file.cancelWriting();
+        if (error != nullptr) {
+            *error = QStringLiteral("Could not write %1: %2").arg(path, file.errorString());
+        }
+        return false;
+    }
+    if (!file.commit()) {
+        if (error != nullptr) {
+            *error = QStringLiteral("Could not write %1: %2").arg(path, file.errorString());
+        }
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+QString traceToCsv(const FlightTrace &trace)
+{
+    QString out = QStringLiteral(
+        "offset_ms,cpu_state,cpu_pct,mem_state,mem_pct,pressure_state,pressure,processes,"
+        "mem_used_bytes,headline,top1_pid,top1_cpu_pct,top1_rss_bytes\n");
+    for (const TraceSample &sample : trace.samples) {
+        appendCsvSample(out, sample);
+    }
+    return out;
+}
+
+QString traceToMarkdown(const FlightTrace &trace)
+{
+    QString out = QStringLiteral("# Flight Recorder trace\n\n");
+    out += QStringLiteral("- Product: %1\n").arg(markdownCell(trace.product));
+    out += QStringLiteral("- Platform: %1\n").arg(markdownCell(trace.platform));
+    out += QStringLiteral("- Started: %1\n").arg(markdownCell(trace.startedIso));
+    out += QStringLiteral("- Cadence: %1 ms\n").arg(trace.cadenceMs);
+    out += QStringLiteral("- %1\n").arg(traceSummary(trace));
+    if (trace.samples.isEmpty()) {
+        out += QStringLiteral("\nNo samples.\n");
+        return out;
+    }
+    out += QStringLiteral("\n## Samples\n\n");
+    out += QStringLiteral("| +ms | CPU | Mem | Pressure | Procs | Mem used | Busiest |\n");
+    out += QStringLiteral("| --- | --- | --- | --- | --- | --- | --- |\n");
+    for (const TraceSample &sample : trace.samples) {
+        QString busiest = markdownCell(sample.headline);
+        if (!sample.topProcesses.isEmpty()) {
+            const TraceProcess &top = sample.topProcesses.first();
+            busiest += QStringLiteral(" (pid %1, %2%)")
+                           .arg(top.pid)
+                           .arg(top.cpuPercent, 0, 'f', 1);
+        }
+        if (busiest.isEmpty()) {
+            busiest = QStringLiteral("—");
+        }
+        out += QStringLiteral("| %1 | %2 | %3 | %4 | %5 | %6 | %7 |\n")
+                   .arg(sample.offsetMs)
+                   .arg(readingCell(sample.cpu, 1))
+                   .arg(readingCell(sample.memory, 1))
+                   .arg(sample.pressure.hasValue()
+                            ? QString::number(sample.pressure.value, 'f', 2)
+                            : availabilityWord(sample.pressure.state))
+                   .arg(sample.processCount)
+                   .arg(formatBytes(sample.memoryUsedBytes))
+                   .arg(busiest);
+    }
+    out += QStringLiteral(
+        "\nFull per-sample process lists and reading reasons stay in the .tmx trace.\n");
+    return out;
+}
+
+bool traceExportCsv(const QString &path, const FlightTrace &trace, QString *error)
+{
+    return writeExport(path, traceToCsv(trace), error);
+}
+
+bool traceExportMarkdown(const QString &path, const FlightTrace &trace, QString *error)
+{
+    return writeExport(path, traceToMarkdown(trace), error);
+}
+
 } // namespace tmog

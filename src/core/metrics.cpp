@@ -354,6 +354,37 @@ MemoryTaxonomy computeMemoryTaxonomy(const TaxonomyInput &input)
                             input.totalRam);
 }
 
+MemoryTaxonomy computeWindowsMemoryTaxonomy(const WindowsMemoryInput &input)
+{
+    if (input.totalPhys == 0) {
+        return {};
+    }
+    // Available RAM is standby + free + zero, so used RAM is everything
+    // else; each used-side bucket below is saturated against the remainder
+    // so skewed counters can never produce a negative slice.
+    const quint64 total = input.totalPhys;
+    const quint64 avail = qMin(input.availPhys, total);
+    const quint64 used = total - avail;
+    const quint64 standby = qMin(input.standbyBytes, total);
+    quint64 remainder = used;
+    const quint64 wired = qMin(input.kernelNonpagedBytes, remainder);
+    remainder -= wired;
+    const quint64 compressed = qMin(input.compressedBytes, remainder);
+    remainder -= compressed;
+    const quint64 modified = qMin(input.modifiedBytes, remainder);
+    remainder -= modified;
+    const quint64 cache = qMin(input.cacheBytes, remainder);
+    remainder -= cache;
+    const quint64 app = remainder;
+    const quint64 cached = standby + modified + cache;
+    quint64 swap = 0;
+    if (input.pagefileBytes > 0 && input.pagefileUsagePct > 0.0) {
+        swap = static_cast<quint64>(static_cast<double>(input.pagefileBytes)
+                                    * input.pagefileUsagePct / 100.0);
+    }
+    return finalizeTaxonomy(wired, compressed, app, cached, swap, total);
+}
+
 MemoryPressureLevel levelForIndex(double index)
 {
     if (index <= 33.0) {

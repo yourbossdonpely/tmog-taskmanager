@@ -66,4 +66,13 @@ bool traceSave(const QString &path, const FlightTrace &trace, QString *error);
 qint64 traceDurationMs(const FlightTrace &trace);
 QString traceSummary(const FlightTrace &trace);
 
+// Renders the sample series (readings with explicit states, counts, and the
+// busiest process per sample) as CSV or Markdown. Per-sample process lists
+// beyond the busiest one and reading reasons stay in the .tmx trace, which
+// remains the complete artifact.
+QString traceToCsv(const FlightTrace &trace);
+QString traceToMarkdown(const FlightTrace &trace);
+bool traceExportCsv(const QString &path, const FlightTrace &trace, QString *error);
+bool traceExportMarkdown(const QString &path, const FlightTrace &trace, QString *error);
+
 } // namespace tmog

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(TaskManagerOG
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Task Manager OG by Don PELY"
     LANGUAGES CXX
 )
@@ -57,7 +57,7 @@ if(WIN32)
         src/core/startup_win.cpp)
     target_compile_definitions(tmog_core PRIVATE _WIN32_WINNT=0x0601)
     target_link_libraries(tmog_core PRIVATE iphlpapi pdh psapi dxgi ws2_32 wtsapi32 netapi32
-        version wintrust ntdll)
+        version wintrust crypt32 ntdll setupapi cfgmgr32 ole32 oleaut32)
 elseif(APPLE)
     enable_language(OBJCXX)
     target_sources(tmog_core PRIVATE src/core/metrics_mac.cpp src/core/metrics_mac_thermal.mm

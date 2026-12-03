@@ -14,8 +14,9 @@ process is responsible, and why it feels slow.
 > Startup Apps, Users, Services, Power and Frequency, Flight Recorder, Connections,
 > Installed Apps, Drivers, Deep Space and Benchmarks. Flight Recorder records, saves and
 > replays a local `.tmx` trace; Deep Space scans disk usage on a cancellable worker; Drivers
-> reads the driver inventory with version, publisher and signature state where the platform
-> exposes it. The first tagged prerelease, **v0.1.0**, ships Windows, universal macOS and
+> reads the service inventory with version, publisher and signature state, plus a PnP device
+> inventory with an on-demand Windows Update availability check on Windows. The first tagged
+> prerelease, **v0.1.0**, ships Windows, universal macOS and
 > Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.1.0).
 
 ![Task Manager OG by Don PELY Summary](docs/preview-shell.png)
@@ -88,6 +89,12 @@ cancelled and skipped state instead of a silent partial total.*
 
 *Flight Recorder: record the snapshot stream, save it as a `.tmx` trace, then scrub or play
 back CPU, memory, pressure and the busiest processes at any moment.*
+
+![Task Manager OG by Don PELY Drivers](docs/preview-drivers.png)
+
+*Drivers: kernel driver services with version, publisher and signature state, plus a
+PnP device inventory with installed-driver metadata and an on-demand Windows Update
+availability check.*
 
 ![Task Manager OG by Don PELY Light theme](docs/preview-light.png)
 

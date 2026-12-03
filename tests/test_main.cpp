@@ -2,6 +2,7 @@
 #include "core/audit.h"
 #include "core/benchmark.h"
 #include "core/deep_space.h"
+#include "core/drivers.h"
 #include "core/drivers_parse.h"
 #include "core/flight_recorder.h"
 #include "core/metrics.h"
@@ -292,6 +293,50 @@ void testMemoryTaxonomy()
     CHECK(bytes.wiredBytes + bytes.appBytes + bytes.compressedBytes + bytes.cachedBytes
               + bytes.freeBytes
           == bytes.totalBytes);
+}
+
+void testWindowsMemoryTaxonomy()
+{
+    tmog::WindowsMemoryInput input;
+    input.totalPhys = 1000;
+    input.availPhys = 400;
+    input.standbyBytes = 150;
+    input.modifiedBytes = 50;
+    input.cacheBytes = 100;
+    input.kernelNonpagedBytes = 60;
+    input.compressedBytes = 30;
+    input.pagefileUsagePct = 25.0;
+    input.pagefileBytes = 2000;
+    const tmog::MemoryTaxonomy taxonomy = tmog::computeWindowsMemoryTaxonomy(input);
+    CHECK(taxonomy.complete);
+    CHECK(taxonomy.totalBytes == 1000);
+    CHECK(taxonomy.wiredBytes == 60);
+    CHECK(taxonomy.compressedBytes == 30);
+    CHECK(taxonomy.cachedBytes == 300);
+    CHECK(taxonomy.appBytes == 360);
+    CHECK(taxonomy.freeBytes == 250);
+    CHECK(taxonomy.swapBytes == 500);
+    CHECK(taxonomy.wiredBytes + taxonomy.appBytes + taxonomy.compressedBytes
+              + taxonomy.cachedBytes + taxonomy.freeBytes
+          == taxonomy.totalBytes);
+
+    // Skewed counters (standby beyond available) scale instead of clipping.
+    tmog::WindowsMemoryInput skewed = input;
+    skewed.availPhys = 100;
+    skewed.standbyBytes = 500;
+    const tmog::MemoryTaxonomy scaled = tmog::computeWindowsMemoryTaxonomy(skewed);
+    CHECK(scaled.complete);
+    CHECK(scaled.freeBytes == 0);
+    CHECK(scaled.wiredBytes + scaled.appBytes + scaled.compressedBytes + scaled.cachedBytes
+          == scaled.totalBytes);
+
+    // No pagefile, no swap.
+    tmog::WindowsMemoryInput pageless = input;
+    pageless.pagefileBytes = 0;
+    CHECK(tmog::computeWindowsMemoryTaxonomy(pageless).swapBytes == 0);
+
+    // Empty input stays incomplete.
+    CHECK(!tmog::computeWindowsMemoryTaxonomy(tmog::WindowsMemoryInput{}).complete);
 }
 
 void testPressureIndex()
@@ -1691,6 +1736,179 @@ void testDeepSpace()
     CHECK(!missing.error.isEmpty());
 }
 
+void testPnpHwids()
+{
+    CHECK(tmog::normalizeHwid(QStringLiteral(" pci\\ven_8086 "))
+          == QStringLiteral("PCI\\VEN_8086"));
+    CHECK(tmog::stripHwidRev(QStringLiteral("PCI\\VEN_8086&DEV_1234&REV_02"))
+          == QStringLiteral("PCI\\VEN_8086&DEV_1234"));
+    CHECK(tmog::stripHwidRev(QStringLiteral("PCI\\VEN_8086&DEV_1234"))
+          == QStringLiteral("PCI\\VEN_8086&DEV_1234"));
+    CHECK(tmog::isVirtualHwid(QStringLiteral("ROOT\\FOO")));
+    CHECK(tmog::isVirtualHwid(QStringLiteral("SWD\\X")));
+    CHECK(tmog::isVirtualHwid(QStringLiteral("STORAGE\\VOLUME\\X")));
+    CHECK(!tmog::isVirtualHwid(QStringLiteral("PCI\\VEN_8086")));
+    CHECK(!tmog::isVirtualHwid(QStringLiteral("HID\\VID_045E")));
+    const QStringList ids = {QStringLiteral("SWD\\X"),
+                             QStringLiteral("PCI\\VEN_8086&DEV_1234"),
+                             QStringLiteral("USB\\VID_045E")};
+    CHECK(tmog::firstRealHwid(ids) == QStringLiteral("PCI\\VEN_8086&DEV_1234"));
+    CHECK(tmog::firstRealHwid(QStringList{QStringLiteral("SWD\\X")}).isEmpty());
+    CHECK(tmog::pnpClassLabel(QStringLiteral("DISPLAY")) == QStringLiteral("Display"));
+    CHECK(tmog::pnpClassLabel(QStringLiteral("net")) == QStringLiteral("Network"));
+    CHECK(tmog::pnpClassLabel(QStringLiteral("SOFTWAREDEVICE"))
+          == QStringLiteral("Software device"));
+    CHECK(tmog::pnpClassLabel(QStringLiteral("WHATEVER")) == QStringLiteral("Whatever"));
+    CHECK(tmog::pnpClassLabel(QString()).isEmpty());
+    CHECK(tmog::windowsDriverDateToIso(QStringLiteral("6-21-2006"))
+          == QStringLiteral("2006-06-21"));
+    CHECK(tmog::windowsDriverDateToIso(QStringLiteral("not-a-date"))
+          == QStringLiteral("not-a-date"));
+    CHECK(tmog::oleAutomationDateToIso(25569.0) == QStringLiteral("1970-01-01"));
+    CHECK(tmog::oleAutomationDateToIso(45000.0) == QStringLiteral("2023-03-15"));
+    CHECK(tmog::oleAutomationDateToIso(0.0).isEmpty());
+    // The Devices tab sorts ascending by Status, so these strings must
+    // collate problems-first; renaming a status would silently break that.
+    CHECK(QStringLiteral("Error") < QStringLiteral("OK"));
+    CHECK(QStringLiteral("OK") < QStringLiteral("Unknown"));
+}
+
+void testWuMatch()
+{
+    tmog::PnpDeviceInfo gpu;
+    gpu.instanceId = QStringLiteral("PCI\\VEN_10DE&DEV_1234&REV_A1\\1");
+    gpu.name = QStringLiteral("Test GPU");
+    gpu.date = QStringLiteral("2020-01-01");
+    gpu.hardwareIds = QStringList{QStringLiteral("PCI\\VEN_10DE&DEV_1234&REV_A1")};
+
+    tmog::PnpDeviceInfo mouse;
+    mouse.name = QStringLiteral("Test mouse");
+    mouse.date = QStringLiteral("2024-05-05");
+    mouse.hardwareIds = QStringList{QStringLiteral("USB\\VID_045E&PID_1234")};
+
+    tmog::PnpDeviceInfo bare;
+    bare.name = QStringLiteral("No IDs");
+
+    tmog::WuDriverOffer gpuOffer;
+    gpuOffer.title = QStringLiteral("GPU driver");
+    gpuOffer.date = QStringLiteral("2024-01-01");
+    gpuOffer.hardwareIds = QStringList{QStringLiteral("pci\\ven_10de&dev_1234")};
+
+    tmog::WuDriverOffer mouseOffer;
+    mouseOffer.title = QStringLiteral("Mouse driver");
+    mouseOffer.date = QStringLiteral("2020-01-01");
+    mouseOffer.hardwareIds = QStringList{QStringLiteral("USB\\VID_045E&PID_1234")};
+
+    tmog::WuDriverOffer orphan;
+    orphan.title = QStringLiteral("Other hardware");
+    orphan.hardwareIds = QStringList{QStringLiteral("PCI\\VEN_9999")};
+
+    const QVector<tmog::PnpDeviceInfo> devices = {gpu, mouse, bare};
+    const QVector<tmog::WuDriverOffer> offers = {gpuOffer, mouseOffer, orphan};
+    const QVector<int> matched = tmog::matchWuOffers(devices, offers);
+    CHECK(matched.size() == 3);
+    CHECK(matched.at(0) == 0); // case- and revision-insensitive
+    CHECK(matched.at(1) == 1);
+    CHECK(matched.at(2) == -1); // no hardware IDs, no match
+    CHECK(tmog::wuOfferState(gpu, gpuOffer) == QStringLiteral("Available"));
+    CHECK(tmog::wuOfferState(mouse, mouseOffer) == QStringLiteral("Older build"));
+    tmog::PnpDeviceInfo undated = gpu;
+    undated.date.clear();
+    CHECK(tmog::wuOfferState(undated, gpuOffer) == QStringLiteral("Available"));
+
+#ifdef Q_OS_WIN
+    QString error;
+    const QVector<tmog::PnpDeviceInfo> live = tmog::enumeratePnpDevices(error);
+    CHECK(error.isEmpty());
+    CHECK(!live.isEmpty());
+    // Empty names sort first and nameless nodes exist, so require a named
+    // device somewhere instead of asserting on the first row.
+    bool anyNamed = false;
+    for (const tmog::PnpDeviceInfo &device : live) {
+        if (!device.instanceId.isEmpty() && !device.name.isEmpty()) {
+            anyNamed = true;
+            break;
+        }
+    }
+    CHECK(anyNamed);
+#endif
+}
+
+void testInfBackup()
+{
+    CHECK(tmog::isSafeInfName(QStringLiteral("oem9.inf")));
+    CHECK(tmog::isSafeInfName(QStringLiteral("OEM9.INF")));
+    CHECK(!tmog::isSafeInfName(QString()));
+    CHECK(!tmog::isSafeInfName(QStringLiteral("oem9")));
+    CHECK(!tmog::isSafeInfName(QStringLiteral("../oem9.inf")));
+    CHECK(!tmog::isSafeInfName(QStringLiteral("C:\\Windows\\INF\\oem9.inf")));
+    CHECK(!tmog::isSafeInfName(QStringLiteral("sub/oem9.inf")));
+    // Unsafe names fail before anything is created on disk.
+    QString badError;
+    const tmog::DriverBackupResult bad =
+        tmog::backupDriverPackage(QStringLiteral("../x.inf"), QDir::tempPath(), badError);
+    CHECK(!badError.isEmpty());
+    CHECK(bad.path.isEmpty());
+    CHECK(bad.fileCount == 0);
+
+#ifdef Q_OS_WIN
+    // Live: back up the first device that names an INF, into a temp dir that
+    // cleans itself up.
+    QString enumError;
+    const QVector<tmog::PnpDeviceInfo> devices = tmog::enumeratePnpDevices(enumError);
+    QString inf;
+    for (const tmog::PnpDeviceInfo &device : devices) {
+        if (!device.inf.isEmpty()) {
+            inf = device.inf;
+            break;
+        }
+    }
+    if (!inf.isEmpty()) {
+        QTemporaryDir dest;
+        CHECK(dest.isValid());
+        QString backupError;
+        const tmog::DriverBackupResult result =
+            tmog::backupDriverPackage(inf, dest.path(), backupError);
+        CHECK(backupError.isEmpty());
+        CHECK(result.fileCount > 0);
+        CHECK(QDir(result.path).exists());
+        CHECK(QFile::exists(QDir(result.path).filePath(inf)));
+    }
+#else
+    QString platformError;
+    tmog::backupDriverPackage(QStringLiteral("oem9.inf"), QDir::tempPath(), platformError);
+    CHECK(!platformError.isEmpty());
+#endif
+}
+
+void testDriverSignatures()
+{
+#ifdef Q_OS_WIN
+    // Empty path yields an empty state, never a verdict.
+    const tmog::DriverSignature empty = tmog::verifyDriverSignature(QString());
+    CHECK(empty.state.isEmpty());
+
+    // Random bytes in a temp file are definitely unsigned.
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    const QString junkPath = dir.filePath(QStringLiteral("unsigned.sys"));
+    QFile junk(junkPath);
+    CHECK(junk.open(QIODevice::WriteOnly));
+    CHECK(junk.write(QByteArrayLiteral("not a driver, just bytes")) > 0);
+    junk.close();
+    const tmog::DriverSignature unsignedResult = tmog::verifyDriverSignature(junkPath);
+    CHECK(unsignedResult.state == QStringLiteral("Unsigned"));
+
+    // A Microsoft inbox driver is catalog-signed.
+    const QString inbox = QString::fromLocal8Bit(qgetenv("SystemRoot"))
+        + QStringLiteral("\\System32\\drivers\\ACPI.sys");
+    CHECK(QFile::exists(inbox));
+    const tmog::DriverSignature signedResult = tmog::verifyDriverSignature(inbox);
+    CHECK(signedResult.state == QStringLiteral("Signed"));
+    CHECK(signedResult.kind == QStringLiteral("catalog"));
+#endif
+}
+
 void testDriverParsers()
 {
     const QByteArray procModules =
@@ -1789,6 +2007,111 @@ void testFlightRecorder()
     CHECK(!tmog::traceAppend(capped, snapshot, 1000, 1));
 }
 
+void testTraceExport()
+{
+    tmog::FlightTrace trace;
+    trace.product = QStringLiteral("Task Manager OG by Don PELY");
+    trace.platform = QStringLiteral("test");
+    trace.startedIso = QStringLiteral("2026-01-01T00:00:00.000Z");
+    trace.cadenceMs = 1000;
+
+    tmog::TraceSample full;
+    full.offsetMs = 0;
+    full.cpu = tmog::Reading::available(37.5);
+    full.memory = tmog::Reading::available(61.0);
+    full.pressure = tmog::Reading::available(0.4);
+    full.processCount = 210;
+    full.memoryUsedBytes = 8ULL * 1024 * 1024 * 1024;
+    full.headline = QStringLiteral("chrome");
+    tmog::TraceProcess busy;
+    busy.pid = 42;
+    busy.name = QStringLiteral("chrome");
+    busy.cpuPercent = 12.5;
+    busy.rssBytes = 512ULL * 1024 * 1024;
+    tmog::TraceProcess quiet;
+    quiet.pid = 7;
+    quiet.name = QStringLiteral("idle");
+    quiet.cpuPercent = 0.0;
+    quiet.rssBytes = 1024ULL * 1024;
+    full.topProcesses = {busy, quiet};
+
+    tmog::TraceSample gappy;
+    gappy.offsetMs = 1000;
+    gappy.cpu = tmog::Reading::denied(QStringLiteral("access denied"));
+    gappy.memory = tmog::Reading::unavailable(QStringLiteral("no sensor"));
+    gappy.pressure = tmog::Reading::pending(QStringLiteral("warming up"));
+
+    tmog::TraceSample tricky;
+    tricky.offsetMs = 2000;
+    tricky.cpu = tmog::Reading::available(10.0);
+    tricky.memory = tmog::Reading::available(20.0);
+    tricky.pressure = tmog::Reading::available(1.25);
+    tricky.processCount = 3;
+    tricky.memoryUsedBytes = 512;
+    tricky.headline = QStringLiteral("Pipe | \"Quoted\", name");
+    tmog::TraceProcess odd;
+    odd.pid = 9;
+    odd.name = QStringLiteral("odd");
+    odd.cpuPercent = 1.5;
+    odd.rssBytes = 2048;
+    tricky.topProcesses = {odd};
+
+    trace.samples = {full, gappy, tricky};
+
+    const QString expectedCsv =
+        QStringLiteral("offset_ms,cpu_state,cpu_pct,mem_state,mem_pct,pressure_state,pressure,"
+                       "processes,mem_used_bytes,headline,top1_pid,top1_cpu_pct,top1_rss_bytes\n"
+                       "0,available,37.5,available,61.0,available,0.40,210,8589934592,chrome,42,"
+                       "12.5,536870912\n"
+                       "1000,denied,,unavailable,,pending,,0,0,,,,\n"
+                       "2000,available,10.0,available,20.0,available,1.25,3,512,\"Pipe | "
+                       "\"\"Quoted\"\", name\",9,1.5,2048\n");
+    CHECK(tmog::traceToCsv(trace) == expectedCsv);
+
+    const QString expectedMarkdown =
+        QStringLiteral("# Flight Recorder trace\n"
+                       "\n"
+                       "- Product: Task Manager OG by Don PELY\n"
+                       "- Platform: test\n"
+                       "- Started: 2026-01-01T00:00:00.000Z\n"
+                       "- Cadence: 1000 ms\n"
+                       "- 3 samples · 2 s · 1000 ms cadence\n"
+                       "\n"
+                       "## Samples\n"
+                       "\n"
+                       "| +ms | CPU | Mem | Pressure | Procs | Mem used | Busiest |\n"
+                       "| --- | --- | --- | --- | --- | --- | --- |\n"
+                       "| 0 | 37.5% | 61.0% | 0.40 | 210 | 8.0 GiB | chrome (pid 42, 12.5%) |\n"
+                       "| 1000 | denied | unavailable | pending | 0 | 0 B | — |\n"
+                       "| 2000 | 10.0% | 20.0% | 1.25 | 3 | 512 B | Pipe \\| \"Quoted\", name "
+                       "(pid 9, 1.5%) |\n"
+                       "\n"
+                       "Full per-sample process lists and reading reasons stay in the .tmx "
+                       "trace.\n");
+    CHECK(tmog::traceToMarkdown(trace) == expectedMarkdown);
+
+    const tmog::FlightTrace empty;
+    CHECK(tmog::traceToCsv(empty)
+          == QStringLiteral("offset_ms,cpu_state,cpu_pct,mem_state,mem_pct,pressure_state,"
+                            "pressure,processes,mem_used_bytes,headline,top1_pid,top1_cpu_pct,"
+                            "top1_rss_bytes\n"));
+    CHECK(tmog::traceToMarkdown(empty).contains(QStringLiteral("No samples.")));
+
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    QString reason;
+    const QString csvPath = dir.filePath(QStringLiteral("trace.csv"));
+    const QString mdPath = dir.filePath(QStringLiteral("trace.md"));
+    CHECK(tmog::traceExportCsv(csvPath, trace, &reason));
+    CHECK(tmog::traceExportMarkdown(mdPath, trace, &reason));
+    QFile csvFile(csvPath);
+    CHECK(csvFile.open(QIODevice::ReadOnly));
+    CHECK(QString::fromUtf8(csvFile.readAll()) == expectedCsv);
+    QFile mdFile(mdPath);
+    CHECK(mdFile.open(QIODevice::ReadOnly));
+    CHECK(QString::fromUtf8(mdFile.readAll()) == expectedMarkdown);
+}
+
 void testLiveSampler()
 {
     QTemporaryDir liveHistoryDir;
@@ -1844,6 +2167,14 @@ void testLiveSampler()
     if (second.storagePercent.hasValue()) {
         CHECK(second.storagePercent.value >= 0.0 && second.storagePercent.value <= 100.0);
     }
+    if (second.memoryTaxonomy.complete) {
+        const tmog::MemoryTaxonomy &taxonomy = second.memoryTaxonomy;
+        CHECK(taxonomy.totalBytes > 0);
+        CHECK(taxonomy.wiredBytes + taxonomy.appBytes + taxonomy.compressedBytes
+                  + taxonomy.cachedBytes + taxonomy.freeBytes
+              == taxonomy.totalBytes);
+        CHECK(taxonomy.freeBytes <= taxonomy.totalBytes);
+    }
 
     const auto checkDetail = [](const tmog::Reading &reading) {
         CHECK(reading.hasValue() || !reading.detail.isEmpty());
@@ -1891,6 +2222,7 @@ int main(int argc, char **argv)
     testPressurePsi();
     testMemoryDetailLine();
     testTaxonomyFractions();
+    testWindowsMemoryTaxonomy();
     testProcessTracker();
     testProcessActions();
     testCpuFreq();
@@ -1909,7 +2241,12 @@ int main(int argc, char **argv)
     testProcParsers();
     testDeepSpace();
     testDriverParsers();
+    testDriverSignatures();
+    testPnpHwids();
+    testWuMatch();
+    testInfBackup();
     testFlightRecorder();
+    testTraceExport();
     testLiveSampler();
 
     if (failures != 0) {

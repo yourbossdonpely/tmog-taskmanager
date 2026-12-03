@@ -92,6 +92,13 @@ struct PlatformState
     };
     WinPdhCounter winGpuEngine;
     WinPdhCounter winThermalZone;
+    WinPdhCounter winStandbyReserve;
+    WinPdhCounter winStandbyNormal;
+    WinPdhCounter winStandbyCore;
+    WinPdhCounter winModifiedList;
+    WinPdhCounter winCacheBytes;
+    WinPdhCounter winPagefileUsage;
+    WinPdhCounter winCompressionWs;
 #endif
 };
 

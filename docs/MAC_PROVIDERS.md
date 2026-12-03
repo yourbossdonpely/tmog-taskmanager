@@ -275,10 +275,29 @@ kernel-measured stall share, inherently smoothed). Detail names the source.
 No PSI (kernel < 4.20, disabled, or containers without it) is `Unavailable`.
 Level is derived from the index with `levelForIndex` (≤33/≤66 edges).
 
-**Windows taxonomy:** partial by honesty, not by omission. Public APIs
-expose no compressed/file-cache split, so `complete` stays false, only
-`totalBytes` is filled, and the UI shows used/free without a composition
-bar. A future Store-query path can upgrade this without changing the shape.
+**Windows taxonomy** (documented APIs only, via `computeWindowsMemoryTaxonomy`):
+
+```
+total      = ullTotalPhys
+avail      = ullAvailPhys                      (standby + free + zero)
+standby    = PDH Standby Cache Reserve + Normal Priority + Core Bytes
+modified   = PDH Modified Page List Bytes
+cache      = PDH Cache Bytes (system file-cache working set)
+wired      = GetPerformanceInfo KernelNonpaged (lower bound of wired kernel)
+compressed = PDH Process(Memory Compression) Working Set (joins the gate)
+app        = used - wired - compressed - modified - cache (saturating)
+cached     = standby + modified + cache
+free       = derived remainder (== available - standby when counters agree)
+swap       = Paging File(_Total)% Usage x pagefile bytes (0 when pageless)
+```
+
+Bucked through `finalizeTaxonomy`, so the bar-sum guarantee holds; counter
+skew lands in the scale branch. PDH priming keeps the first tick incomplete,
+and any failure degrades to total-only — the bar appears from the second
+sample on. The compressed store has no documented size query; the standard
+proxy is the Memory Compression working set, read here through PDH (process
+handles to that pseudo-process are refused, so the sampler's own process
+list reports it at zero).
 
 **Windows pressure index:** `max(used%, commit%)` where commit is
 `GetPerformanceInfo` CommitTotal/CommitLimit. Commit near the limit means

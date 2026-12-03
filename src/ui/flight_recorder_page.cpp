@@ -35,12 +35,17 @@ QString percentText(const Reading &reading)
     return QStringLiteral("%1%").arg(reading.value, 0, 'f', 1);
 }
 
-QString defaultTracePath()
+QString defaultTraceBase()
 {
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     const QString stamp =
         QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    return QDir(folder).filePath(QStringLiteral("tmog-trace-%1.tmx").arg(stamp));
+    return QDir(folder).filePath(QStringLiteral("tmog-trace-%1").arg(stamp));
+}
+
+QString defaultTracePath()
+{
+    return defaultTraceBase() + QStringLiteral(".tmx");
 }
 
 } // namespace
@@ -69,6 +74,10 @@ FlightRecorderPage::FlightRecorderPage(QWidget *parent)
     m_saveButton->setObjectName(QStringLiteral("ToolbarButton"));
     m_saveButton->setEnabled(false);
     toolbar->addWidget(m_saveButton);
+    m_exportButton = new QPushButton(QStringLiteral("Export…"), this);
+    m_exportButton->setObjectName(QStringLiteral("ToolbarButton"));
+    m_exportButton->setEnabled(false);
+    toolbar->addWidget(m_exportButton);
     toolbar->addStretch(1);
     m_status = new QLabel(QStringLiteral("Idle · nothing recorded"), this);
     m_status->setObjectName(QStringLiteral("SignalLabel"));
@@ -147,6 +156,7 @@ FlightRecorderPage::FlightRecorderPage(QWidget *parent)
 
     connect(m_recordButton, &QPushButton::clicked, this, &FlightRecorderPage::toggleRecording);
     connect(m_saveButton, &QPushButton::clicked, this, &FlightRecorderPage::saveTrace);
+    connect(m_exportButton, &QPushButton::clicked, this, &FlightRecorderPage::exportTrace);
     connect(m_openButton, &QPushButton::clicked, this, &FlightRecorderPage::openTrace);
     connect(m_playButton, &QPushButton::clicked, this, &FlightRecorderPage::togglePlayback);
     connect(m_slider, &QSlider::valueChanged, this, &FlightRecorderPage::scrubTo);
@@ -220,6 +230,7 @@ void FlightRecorderPage::refreshTimeline()
     m_slider->setRange(0, qMax(0, count - 1));
     m_slider->setEnabled(count > 1);
     m_saveButton->setEnabled(m_hasTrace && count > 0);
+    m_exportButton->setEnabled(m_hasTrace && count > 0 && !m_recording);
     m_playButton->setEnabled(count > 1);
 
     QVector<TimedSample> cpu;
@@ -333,6 +344,43 @@ void FlightRecorderPage::saveTrace()
     }
 }
 
+void FlightRecorderPage::exportTrace()
+{
+    if (m_trace.samples.isEmpty()) {
+        return;
+    }
+    QString selected;
+    QString path = QFileDialog::getSaveFileName(this,
+                                                QStringLiteral("Export trace"),
+                                                defaultTraceBase(),
+                                                QStringLiteral("CSV (*.csv);;Markdown (*.md)"),
+                                                &selected);
+    if (path.isEmpty()) {
+        return;
+    }
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    bool markdown = false;
+    if (suffix == QStringLiteral("md") || suffix == QStringLiteral("markdown")) {
+        markdown = true;
+    } else if (suffix != QStringLiteral("csv")) {
+        if (suffix.isEmpty()) {
+            path += selected.contains(QStringLiteral("Markdown")) ? QStringLiteral(".md")
+                                                                  : QStringLiteral(".csv");
+        }
+        markdown = selected.contains(QStringLiteral("Markdown"));
+    }
+    QString error;
+    const bool ok = markdown ? traceExportMarkdown(path, m_trace, &error)
+                             : traceExportCsv(path, m_trace, &error);
+    if (ok) {
+        setStatus(QStringLiteral("Exported %1 samples to %2")
+                      .arg(m_trace.samples.size())
+                      .arg(QFileInfo(path).fileName()));
+    } else {
+        setStatus(error);
+    }
+}
+
 void FlightRecorderPage::openTrace()
 {
     const QString path = QFileDialog::getOpenFileName(
@@ -391,6 +439,7 @@ void FlightRecorderPage::updateButtons()
                                                      : QStringLiteral("Record")));
     m_openButton->setEnabled(!m_recording);
     m_saveButton->setEnabled(!m_recording && !m_trace.samples.isEmpty());
+    m_exportButton->setEnabled(!m_recording && !m_trace.samples.isEmpty());
 }
 
 } // namespace tmog::ui

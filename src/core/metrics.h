@@ -333,6 +333,25 @@ std::optional<double> percentage(quint64 part, quint64 whole);
 std::optional<double> counterRate(quint64 current, quint64 previous, double seconds);
 
 MemoryTaxonomy computeMemoryTaxonomy(const TaxonomyInput &input);
+
+// Raw Windows inputs, all in bytes except the pagefile percentage. Standby
+// is the sum of the Reserve/Normal/Core PDH lists; compressed is the Memory
+// Compression working set read through PDH (process handles to that
+// pseudo-process are refused, so the sampler's own list reports it at zero).
+struct WindowsMemoryInput
+{
+    quint64 totalPhys = 0;
+    quint64 availPhys = 0;
+    quint64 standbyBytes = 0;
+    quint64 modifiedBytes = 0;
+    quint64 cacheBytes = 0;
+    quint64 kernelNonpagedBytes = 0;
+    quint64 compressedBytes = 0;
+    double pagefileUsagePct = 0.0;
+    quint64 pagefileBytes = 0;
+};
+
+MemoryTaxonomy computeWindowsMemoryTaxonomy(const WindowsMemoryInput &input);
 double computePressureIndex(MemoryPressureLevel level,
                             quint64 compressed,
                             quint64 swapUsed,
