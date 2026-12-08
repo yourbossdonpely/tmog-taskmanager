@@ -44,7 +44,7 @@ function Find-Tool([string]$name, [string]$base) {
 $signtool = Find-Tool "signtool.exe" (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin")
 $cert = New-SelfSignedCertificate `
     -Type CodeSigningCert `
-    -Subject "CN=Task Manager OG by Don PELY (self-signed)" `
+    -Subject "CN=TaskManagerOG by Don PELY (self-signed)" `
     -CertStoreLocation "Cert:\CurrentUser\My" `
     -KeyAlgorithm RSA `
     -KeyLength 3072 `

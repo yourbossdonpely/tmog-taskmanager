@@ -200,7 +200,7 @@ void SystemInfoPage::copySummary() const
     const SystemInfoSnapshot &sys = m_snapshot.systemInfo;
     const QString dash = QStringLiteral("—");
     QStringList lines;
-    lines.append(QStringLiteral("Task Manager OG — system summary"));
+    lines.append(QStringLiteral("TaskManagerOG — system summary"));
     lines.append(QStringLiteral("OS: %1 (%2)")
                      .arg(sys.osName.isEmpty() ? dash : sys.osName,
                           sys.arch.isEmpty() ? dash : sys.arch));

@@ -266,7 +266,7 @@ jobs:
           cd dist
           sha256sum TaskManagerOG-* > SHA256SUMS.txt
           gpg --batch --passphrase '' --quick-generate-key \
-            "Task Manager OG Release Signing <release@donpely.com>" rsa3072 sign 1y
+            "TaskManagerOG Release Signing <release@donpely.com>" rsa3072 sign 1y
           key="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/{print $10; exit}')"
           gpg --armor --export "$key" > "TaskManagerOG-$TMOG_VERSION-linux-signing-key.asc"
           gpg --batch --yes --armor --detach-sign SHA256SUMS.txt
@@ -311,7 +311,7 @@ jobs:
           manifest = {
               "schema": 1,
               "kind": "release-manifest",
-              "product": "Task Manager OG by Don PELY",
+              "product": "TaskManagerOG by Don PELY",
               "version": version,
               "tag": tag,
               "channel": "prerelease",
@@ -363,7 +363,7 @@ jobs:
           set -euo pipefail
           notes="$(mktemp)"
           cat > "$notes" <<EOF
-          Task Manager OG by Don PELY $TAG, the first prerelease.
+          TaskManagerOG by Don PELY $TAG, the first prerelease.
 
           This build includes Windows setup EXE and MSI, a universal macOS DMG,
           Linux AppImage, deb and RPM packages, and portable archives.
@@ -380,7 +380,7 @@ jobs:
           EOF
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "Task Manager OG by Don PELY $TAG" \
+              --title "TaskManagerOG by Don PELY $TAG" \
               --notes-file "$notes" \
               --draft \
               --prerelease \

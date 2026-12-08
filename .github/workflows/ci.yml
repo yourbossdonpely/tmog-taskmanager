@@ -106,7 +106,7 @@ jobs:
           output=$("$cli" --version)
           echo "$output"
           case "$output" in
-            *"Task Manager OG by Don PELY"*) ;;
+            *"TaskManagerOG by Don PELY"*) ;;
             *) echo "unexpected product identity" >&2; exit 1 ;;
           esac
 

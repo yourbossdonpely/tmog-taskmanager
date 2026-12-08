@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(TaskManagerOG
     VERSION 0.2.0
-    DESCRIPTION "Task Manager OG by Don PELY"
+    DESCRIPTION "TaskManagerOG by Don PELY"
     LANGUAGES CXX
 )
 
@@ -78,7 +78,7 @@ elseif(UNIX)
 endif()
 target_compile_definitions(tmog_core PUBLIC
     TMOG_VERSION="${PROJECT_VERSION}"
-    TMOG_PRODUCT_NAME="Task Manager OG by Don PELY"
+    TMOG_PRODUCT_NAME="TaskManagerOG by Don PELY"
 )
 
 if(MSVC)
@@ -156,7 +156,7 @@ set_target_properties(TaskManagerOG PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
     OUTPUT_NAME "TaskManagerOG"
-    MACOSX_BUNDLE_BUNDLE_NAME "Task Manager OG"
+    MACOSX_BUNDLE_BUNDLE_NAME "TaskManagerOG"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.donpely.taskmanagerog"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"

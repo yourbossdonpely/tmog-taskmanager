@@ -1,6 +1,6 @@
 # Product and technical design
 
-**Working product name:** Task Manager OG by Don PELY
+**Working product name:** TaskManagerOG by Don PELY
 **Short binary name:** `task-manager-og` / `TaskManagerOG.exe`
 **Bundle identifier:** `com.donpely.taskmanagerog`
 **Licence:** MIT
@@ -395,16 +395,16 @@ notarization remain future work. The exact commands and verification steps are i
 ### Installer requirements (exact product name everywhere)
 
 - **Windows (Inno Setup):** wizard title, application name, Start Menu folder and shortcut
-  all read `Task Manager OG by Don PELY`. Licence page shows the MIT licence. User can
-  choose the install directory. Default `C:\Program Files\Task Manager OG by Don PELY`.
+  all read `TaskManagerOG by Don PELY`. Licence page shows the MIT licence. User can
+  choose the install directory. Default `C:\Program Files\TaskManagerOG by Don PELY`.
   Uninstall entry uses the full name. Optional “Launch after install”. No bundled toolbars
   or third-party offers.
-- **macOS:** `Task Manager OG by Don PELY.app` in a DMG with an Applications shortcut.
-  `CFBundleDisplayName` is the full name; `CFBundleName` is the shorter `Task Manager OG`
+- **macOS:** `TaskManagerOG by Don PELY.app` in a DMG with an Applications shortcut.
+  `CFBundleDisplayName` is the full name; `CFBundleName` is the shorter `TaskManagerOG`
   because macOS truncates the app menu, and the About panel plus window title show the full
   name. Drag-to-Applications layout. The current prerelease is ad-hoc signed; trusted
   Developer ID signing and notarization are future work.
-- **Linux:** `.desktop` `Name=Task Manager OG by Don PELY`, `Comment=Native system monitor`,
+- **Linux:** `.desktop` `Name=TaskManagerOG by Don PELY`, `Comment=Native system monitor`,
   `Exec=TaskManagerOG`, `Icon=task-manager-og`. The AppImage, `.deb` and `.rpm` install the
   desktop entry and icon; packages use a launcher under `/opt/task-manager-og`. Category
   `System;Monitor;`.
@@ -484,5 +484,5 @@ product name is also asserted by the build/test identity check.
    measured from the public screenshots and documented in [UI_SPEC.md](UI_SPEC.md). The
    wordmark, line icons and written content are ours.
 5. **Open trace format.** Versioned `.tmx`, documented, no reverse-engineered upstream format.
-6. **Exact display name.** `Task Manager OG by Don PELY` in installers, shortcuts, window
+6. **Exact display name.** `TaskManagerOG by Don PELY` in installers, shortcuts, window
    title and About; short binary/package names for filesystem and CLI ergonomics.

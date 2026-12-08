@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Task Manager OG application icon set from one master design.
+"""Generate the TaskManagerOG application icon set from one master design.
 
 Own original artwork: a graphite instrument tile with ascending phosphor meter
 bars and a peak-hold cap. No reference artwork, fonts, or pixels are used.

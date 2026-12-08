@@ -241,7 +241,7 @@ void MainWindow::buildSidebar()
     brandLayout->setSpacing(1);
     auto *mark = new QLabel(QStringLiteral("TMOG"), brand);
     mark->setObjectName(QStringLiteral("BrandMark"));
-    auto *line = new QLabel(QStringLiteral("TASK MANAGER OG"), brand);
+    auto *line = new QLabel(QStringLiteral("TASKMANAGEROG"), brand);
     line->setObjectName(QStringLiteral("BrandLine"));
     auto *byline = new QLabel(QStringLiteral("by Don PELY"), brand);
     byline->setObjectName(QStringLiteral("BrandByline"));
@@ -454,8 +454,8 @@ void MainWindow::buildPages()
 
 void MainWindow::buildMenus()
 {
-    auto *appMenu = menuBar()->addMenu(QStringLiteral("&Task Manager OG"));
-    addMenuAction(appMenu, QStringLiteral("About Task Manager OG by Don PELY"), {}, this, &MainWindow::showAbout);
+    auto *appMenu = menuBar()->addMenu(QStringLiteral("&TaskManagerOG"));
+    addMenuAction(appMenu, QStringLiteral("About TaskManagerOG by Don PELY"), {}, this, &MainWindow::showAbout);
     addMenuAction(appMenu, QStringLiteral("Settings…"), QKeySequence::Preferences, this, &MainWindow::openSettings);
     appMenu->addSeparator();
     addMenuAction(appMenu, QStringLiteral("Quit"), QKeySequence::Quit, qApp, &QApplication::quit);

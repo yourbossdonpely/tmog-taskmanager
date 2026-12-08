@@ -231,7 +231,7 @@ void AppHistoryPage::refreshDetail()
     const AppHistoryEntry *found = selectedEntry();
     if (!found) {
         m_detail->setText(QStringLiteral(
-            "No application selected. History accumulates while Task Manager OG "
+            "No application selected. History accumulates while TaskManagerOG "
             "runs and persists across sessions; per-application network and "
             "energy are not measured yet."));
         return;

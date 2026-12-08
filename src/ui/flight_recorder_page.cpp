@@ -328,7 +328,7 @@ void FlightRecorderPage::saveTrace()
     QString path = QFileDialog::getSaveFileName(this,
                                                 QStringLiteral("Save trace"),
                                                 defaultTracePath(),
-                                                QStringLiteral("Task Manager OG trace (*.tmx);;"
+                                                QStringLiteral("TaskManagerOG trace (*.tmx);;"
                                                                "JSON (*.json)"));
     if (path.isEmpty()) {
         return;
@@ -387,7 +387,7 @@ void FlightRecorderPage::openTrace()
         this,
         QStringLiteral("Open trace"),
         QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
-        QStringLiteral("Task Manager OG trace (*.tmx *.json);;All files (*)"));
+        QStringLiteral("TaskManagerOG trace (*.tmx *.json);;All files (*)"));
     if (path.isEmpty()) {
         return;
     }

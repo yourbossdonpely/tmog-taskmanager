@@ -1,4 +1,4 @@
-#define MyAppName "Task Manager OG by Don PELY"
+#define MyAppName "TaskManagerOG by Don PELY"
 #define MyAppVersion GetEnv("TMOG_VERSION")
 #define MyAppPublisher "Don PELY"
 #define MyAppExeName "TaskManagerOG.exe"

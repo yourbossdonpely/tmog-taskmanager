@@ -1,7 +1,7 @@
-# Releasing Task Manager OG by Don PELY
+# Releasing TaskManagerOG by Don PELY
 
 This is the operational runbook for the tag-driven release pipeline. The product name is
-always **Task Manager OG by Don PELY**. The release version comes from `CMakeLists.txt`
+always **TaskManagerOG by Don PELY**. The release version comes from `CMakeLists.txt`
 and must match the pushed tag without its `v` prefix.
 
 ## Current release

@@ -77,7 +77,7 @@ Architecture: amd64
 Maintainer: Don PELY <noreply@donpely.com>
 Installed-Size: $install_size
 Depends: libc6 (>= 2.35), libstdc++6, libgl1, libxkbcommon0, libxcb-cursor0, libxcb1, libx11-6, libxext6, libxrender1
-Description: Task Manager OG by Don PELY
+Description: TaskManagerOG by Don PELY
  Native, privacy-first system monitor for Windows, macOS and Linux.
 EOF
 dpkg-deb --build "$pkgroot" "$dist/TaskManagerOG-$version-linux-amd64.deb"
@@ -90,7 +90,7 @@ cat > "$work/rpmbuild/SPECS/task-manager-og.spec" <<EOF
 Name: task-manager-og
 Version: $version
 Release: 1%{?dist}
-Summary: Task Manager OG by Don PELY
+Summary: TaskManagerOG by Don PELY
 License: MIT
 BuildArch: x86_64
 AutoReqProv: no

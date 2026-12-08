@@ -1,10 +1,10 @@
-# Task Manager OG by Don PELY
+# TaskManagerOG by Don PELY
 
 [![CI](https://github.com/yourbossdonpely/tmog-taskmanager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yourbossdonpely/tmog-taskmanager/actions/workflows/ci.yml)
 
 **A native, privacy-first task manager for Windows, macOS and Linux.**
 
-Task Manager OG by Don PELY is a ground-up, MIT-licensed re-envisioning of the classic
+TaskManagerOG by Don PELY is a ground-up, MIT-licensed re-envisioning of the classic
 Task Manager OG idea: one precise instrument that shows what the machine is doing, which
 process is responsible, and why it feels slow.
 
@@ -19,84 +19,84 @@ process is responsible, and why it feels slow.
 > prerelease, **v0.2.0**, ships Windows, universal macOS and
 > Linux packages from the [Releases page](https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/v0.2.0).
 
-![Task Manager OG by Don PELY Summary](docs/preview-shell.png)
+![TaskManagerOG by Don PELY Summary](docs/preview-shell.png)
 
 *Summary on Windows at the measured 1800 × 1156 reference geometry: live gauges, CPU
 history, the top-processes table, the memory band and the six-card strip. Sampled
 at 250 ms.*
 
-![Task Manager OG by Don PELY Performance](docs/preview-performance.png)
+![TaskManagerOG by Don PELY Performance](docs/preview-performance.png)
 
 *Performance: subsystem rail, large selected history, and live snapshot. A missing sample
 becomes a gap in the trace, never a zero.*
 
-![Task Manager OG by Don PELY Processes](docs/preview-processes.png)
+![TaskManagerOG by Don PELY Processes](docs/preview-processes.png)
 
 *Processes: tree and flat views with sorting, filtering, a detail strip, and
 identity-safe actions (end, force quit, suspend/resume, priority).*
 
-![Task Manager OG by Don PELY Power](docs/preview-power.png)
+![TaskManagerOG by Don PELY Power](docs/preview-power.png)
 
 *Power and Frequency: system watts with domain rows, frequency history, and
 battery charge/state/flow — unavailable readings stay explicit.*
 
-![Task Manager OG by Don PELY System Information](docs/preview-sysinfo.png)
+![TaskManagerOG by Don PELY System Information](docs/preview-sysinfo.png)
 
 *System Information: OS, processor topology, memory, and graphics inventory
 with a copyable summary.*
 
-![Task Manager OG by Don PELY Startup Apps](docs/preview-startup.png)
+![TaskManagerOG by Don PELY Startup Apps](docs/preview-startup.png)
 
 *Startup Apps: autostart inventory with enable/disable, scope and source
 displayed per entry.*
 
-![Task Manager OG by Don PELY Connections](docs/preview-connections.png)
+![TaskManagerOG by Don PELY Connections](docs/preview-connections.png)
 
 *Connections: live TCP/UDP socket table with state, owning process, filter,
 and listening/established counts.*
 
-![Task Manager OG by Don PELY Benchmarks](docs/preview-benchmarks.png)
+![TaskManagerOG by Don PELY Benchmarks](docs/preview-benchmarks.png)
 
 *Benchmarks: local CPU, memory, disk, raster and GPU suite with run history
 and published methodology — nothing is uploaded.*
 
-![Task Manager OG by Don PELY App History](docs/preview-apphistory.png)
+![TaskManagerOG by Don PELY App History](docs/preview-apphistory.png)
 
 *App History: per-application CPU, memory and run-time totals accumulated
 while the app runs and kept across sessions.*
 
-![Task Manager OG by Don PELY Users](docs/preview-users.png)
+![TaskManagerOG by Don PELY Users](docs/preview-users.png)
 
 *Users: active sessions with type, state and login time, plus local
 accounts with role, status and last logon.*
 
-![Task Manager OG by Don PELY Services](docs/preview-services.png)
+![TaskManagerOG by Don PELY Services](docs/preview-services.png)
 
 *Services: start, stop and restart with permission-aware controls,
 confirmations, and a Recent-actions audit strip.*
 
-![Task Manager OG by Don PELY Installed Apps](docs/preview-installed-apps.png)
+![TaskManagerOG by Don PELY Installed Apps](docs/preview-installed-apps.png)
 
 *Installed Apps: software inventory with sizes and install dates, plus a
 confirmed uninstall entry point.*
 
-![Task Manager OG by Don PELY Deep Space](docs/preview-deep-space.png)
+![TaskManagerOG by Don PELY Deep Space](docs/preview-deep-space.png)
 
 *Deep Space: a cancellable local scan of a chosen folder, ranked by size, with an explicit
 cancelled and skipped state instead of a silent partial total.*
 
-![Task Manager OG by Don PELY Flight Recorder](docs/preview-flight-recorder.png)
+![TaskManagerOG by Don PELY Flight Recorder](docs/preview-flight-recorder.png)
 
 *Flight Recorder: record the snapshot stream, save it as a `.tmx` trace, then scrub or play
 back CPU, memory, pressure and the busiest processes at any moment.*
 
-![Task Manager OG by Don PELY Drivers](docs/preview-drivers.png)
+![TaskManagerOG by Don PELY Drivers](docs/preview-drivers.png)
 
 *Drivers: kernel driver services with version, publisher and signature state, plus a
 PnP device inventory with installed-driver metadata and an on-demand Windows Update
 availability check.*
 
-![Task Manager OG by Don PELY Light theme](docs/preview-light.png)
+![TaskManagerOG by Don PELY Light theme](docs/preview-light.png)
 
 *Every surface, gauge and chart has a full light-theme treatment, not an inverted graph.*
 

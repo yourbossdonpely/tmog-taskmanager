@@ -1,6 +1,6 @@
 # Implementation plan
 
-**Goal:** ship `Task Manager OG by Don PELY` as a native, MIT-licensed task manager for
+**Goal:** ship `TaskManagerOG by Don PELY` as a native, MIT-licensed task manager for
 Windows, macOS and Linux, with signed/unsigned release artifacts and a repeatable pipeline.
 
 **Architecture:** C++20 measurement core + Qt 6 Widgets shell, one codebase, three platform
@@ -53,7 +53,7 @@ by CI but only their parsers are unit-tested; CI does not assert provider values
 
 ## Global constraints
 
-- Product display name everywhere: **Task Manager OG by Don PELY**.
+- Product display name everywhere: **TaskManagerOG by Don PELY**.
 - Binary/package identifier: `task-manager-og` (Windows executable `TaskManagerOG.exe`).
 - Bundle id: `com.donpely.taskmanagerog`.
 - Licence: MIT, © 2026 Don Pely. Qt dynamically linked under LGPLv3 with notices.
@@ -109,7 +109,7 @@ persists settings.
   repaints each page, asserts the switch took effect, and fails the run otherwise.
 
 **Acceptance:** `cmake --build` succeeds on all three CI runners; the app opens to Summary;
-the window title is exactly `Task Manager OG by Don PELY`; theme and text scale survive a
+the window title is exactly `TaskManagerOG by Don PELY`; theme and text scale survive a
 restart; `--version` prints the version.
 
 ---

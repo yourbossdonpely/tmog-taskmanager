@@ -40,7 +40,7 @@ cp "$root/docs/NOTICE.md" "$dmg_root/NOTICE.md"
 
 dmg="$dist/TaskManagerOG-$version-macos-universal.dmg"
 hdiutil create \
-    -volname "Task Manager OG by Don PELY" \
+    -volname "TaskManagerOG by Don PELY" \
     -srcfolder "$dmg_root" \
     -ov \
     -format UDZO \

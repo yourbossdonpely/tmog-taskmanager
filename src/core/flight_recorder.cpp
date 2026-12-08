@@ -170,7 +170,7 @@ std::optional<FlightTrace> traceFromJson(const QByteArray &data, QString *error,
     }
     const QJsonObject root = document.object();
     if (root.value(QStringLiteral("schema")).toString() != QString::fromLatin1(kSchema)) {
-        return fail(QStringLiteral("Not a Task Manager OG trace"));
+        return fail(QStringLiteral("Not a TaskManagerOG trace"));
     }
     const int version = root.value(QStringLiteral("version")).toInt(-1);
     if (version != kSchemaVersion) {

@@ -109,7 +109,7 @@ void testThemes()
 
 void testIdentity()
 {
-    CHECK(tmog::productName() == QStringLiteral("Task Manager OG by Don PELY"));
+    CHECK(tmog::productName() == QStringLiteral("TaskManagerOG by Don PELY"));
     CHECK(!tmog::version().isEmpty());
     CHECK(tmog::versionLine().startsWith(tmog::productName()));
 }
@@ -1961,7 +1961,7 @@ void testFlightRecorder()
     snapshot.processes = {busy, quiet};
 
     tmog::FlightTrace trace =
-        tmog::traceStart(QStringLiteral("Task Manager OG by Don PELY"), QStringLiteral("test"), 1000);
+        tmog::traceStart(QStringLiteral("TaskManagerOG by Don PELY"), QStringLiteral("test"), 1000);
     CHECK(tmog::traceAppend(trace, snapshot, 0));
     CHECK(tmog::traceAppend(trace, snapshot, 1000));
     CHECK(trace.samples.size() == 2);
@@ -2010,7 +2010,7 @@ void testFlightRecorder()
 void testTraceExport()
 {
     tmog::FlightTrace trace;
-    trace.product = QStringLiteral("Task Manager OG by Don PELY");
+    trace.product = QStringLiteral("TaskManagerOG by Don PELY");
     trace.platform = QStringLiteral("test");
     trace.startedIso = QStringLiteral("2026-01-01T00:00:00.000Z");
     trace.cadenceMs = 1000;
@@ -2071,7 +2071,7 @@ void testTraceExport()
     const QString expectedMarkdown =
         QStringLiteral("# Flight Recorder trace\n"
                        "\n"
-                       "- Product: Task Manager OG by Don PELY\n"
+                       "- Product: TaskManagerOG by Don PELY\n"
                        "- Platform: test\n"
                        "- Started: 2026-01-01T00:00:00.000Z\n"
                        "- Cadence: 1000 ms\n"
