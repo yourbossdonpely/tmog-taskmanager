@@ -245,6 +245,78 @@ bool parseNetDev(const QByteArray &contents, NetCounters &out)
     return interfaces > 0;
 }
 
+namespace {
+
+// Whole disks only: partitions (sda1, nvme0n1p2, mmcblk0p1) and loop/ram
+// devices would double-count sectors already reported by their parent disk.
+bool isWholeDiskName(const QString &name)
+{
+    if (name.startsWith(QStringLiteral("loop")) || name.startsWith(QStringLiteral("ram"))) {
+        return false;
+    }
+    const auto partitionSuffix = [&name](bool nvmeStyle) {
+        const int p = name.lastIndexOf(QLatin1Char('p'));
+        if (p <= 0 || p + 1 >= name.size() || !name.at(p - 1).isDigit()) {
+            return false;
+        }
+        for (int i = p + 1; i < name.size(); ++i) {
+            if (!name.at(i).isDigit()) {
+                return false;
+            }
+        }
+        return nvmeStyle;
+    };
+    if (name.startsWith(QStringLiteral("nvme")) || name.startsWith(QStringLiteral("mmcblk"))) {
+        return !partitionSuffix(true);
+    }
+    int end = name.size();
+    while (end > 0 && name.at(end - 1).isDigit()) {
+        --end;
+    }
+    if (end == name.size()) {
+        return true;
+    }
+    const QString stem = name.left(end);
+    bool letters = !stem.isEmpty();
+    for (const QChar c : stem) {
+        letters = letters && c.isLetter();
+    }
+    const bool scsiStyle = stem.startsWith(QStringLiteral("sd"))
+        || stem.startsWith(QStringLiteral("hd")) || stem.startsWith(QStringLiteral("vd"))
+        || stem.startsWith(QStringLiteral("xvd"));
+    return !(letters && scsiStyle);
+}
+
+} // namespace
+
+bool parseDiskStats(const QByteArray &contents, quint64 &readBytes, quint64 &writeBytes)
+{
+    quint64 parsedRead = 0;
+    quint64 parsedWrite = 0;
+    bool found = false;
+    for (const QByteArray &line : contents.split('\n')) {
+        const QList<QByteArray> values = fields(line);
+        if (values.size() < 10) {
+            continue;
+        }
+        const QString name = QString::fromLatin1(values.at(2));
+        if (!isWholeDiskName(name)) {
+            continue;
+        }
+        quint64 sectorsRead = 0;
+        quint64 sectorsWritten = 0;
+        if (!numberAt(values, 5, sectorsRead) || !numberAt(values, 9, sectorsWritten)) {
+            continue;
+        }
+        found = true;
+        parsedRead += sectorsRead * 512ULL;
+        parsedWrite += sectorsWritten * 512ULL;
+    }
+    readBytes = parsedRead;
+    writeBytes = parsedWrite;
+    return found;
+}
+
 std::optional<double> parsePressureSomeAvg10(const QByteArray &contents)
 {
     for (const QByteArray &line : contents.split('\n')) {

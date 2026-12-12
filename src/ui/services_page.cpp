@@ -94,9 +94,9 @@ ServicesPage::ServicesPage(QWidget *parent)
     for (int column = 2; column < 5; ++column) {
         m_tree->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    m_tree->header()->setSortIndicatorShown(true);
+    m_tree->header()->setSortIndicatorShown(false);
     m_tree->setUniformRowHeights(true);
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(0, Qt::AscendingOrder);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -263,7 +263,7 @@ void ServicesPage::rebuildTable()
             selected = item;
         }
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     if (selected) {
         m_tree->setCurrentItem(selected);
     }

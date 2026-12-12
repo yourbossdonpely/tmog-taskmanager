@@ -270,6 +270,8 @@ struct MetricsSnapshot
     Reading storagePercent;
     Reading networkDownPerSecond;
     Reading networkUpPerSecond;
+    Reading diskReadPerSecond;
+    Reading diskWritePerSecond;
     Reading processPressure;
 
     quint64 memoryUsedBytes = 0;

@@ -159,14 +159,17 @@ void NavDelegate::paint(QPainter *painter,
                           iconSize,
                           iconSize);
     const QPixmap iconPixmap = colorIconPixmap(index.data(IconRole).toString());
-    if (!iconPixmap.isNull()) {
+    if (!selected && !iconPixmap.isNull()) {
         painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
         painter->drawPixmap(iconRect.toRect(), iconPixmap);
     } else {
+        // On the gold pill the multicolored PNG turns muddy; a dark glyph
+        // stays crisp, like the reference's dark glyph on its white pill.
         drawLineIcon(*painter,
                      index.data(IconRole).toString(),
                      iconRect,
-                     selected ? m_theme.text : (hovered ? m_theme.text : m_theme.textMuted),
+                     selected ? QColor("#241a04")
+                              : (hovered ? m_theme.text : m_theme.textMuted),
                      1.45);
     }
 

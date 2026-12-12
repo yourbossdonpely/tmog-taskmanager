@@ -104,7 +104,7 @@ DeepSpacePage::DeepSpacePage(QWidget *parent)
     m_tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(1, Qt::DescendingOrder);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -253,7 +253,7 @@ void DeepSpacePage::showResult(const DeepSpaceResult &result)
         m_status->setText(result.error);
         m_summary->setText(QStringLiteral("—"));
         m_detail->setText(result.error);
-        m_tree->setSortingEnabled(true);
+        m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
         return;
     }
 
@@ -273,7 +273,7 @@ void DeepSpacePage::showResult(const DeepSpaceResult &result)
         item->setData(0, Qt::UserRole, entry.path);
         m_tree->addTopLevelItem(item);
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(1, Qt::DescendingOrder);
 
     m_summary->setText(QStringLiteral("%1 · %2 files · %3 folders")

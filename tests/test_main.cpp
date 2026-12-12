@@ -496,6 +496,26 @@ void testHistoryAppend()
     CHECK(history.at(0).ms == 3000);
 }
 
+void testDiskStats()
+{
+    quint64 readBytes = 0;
+    quint64 writeBytes = 0;
+    CHECK(tmog::parseDiskStats(
+        QByteArrayLiteral("   8       0 sda 100 0 2048 10 200 0 4096 20 0 0 0\n"
+                          "   8       1 sda1 60 0 1024 5 100 0 2048 10 0 0 0\n"
+                          "   7       0 loop0 10 0 99999 0 10 0 99999 0 0 0 0\n"
+                          " 259       0 nvme0n1 50 0 1000 5 60 0 2000 6 0 0 0\n"
+                          " 259       1 nvme0n1p1 40 0 800 4 50 0 1600 5 0 0 0\n"),
+        readBytes, writeBytes));
+    // Whole disks only: sda (2048+4096 sectors) + nvme0n1 (1000+2000).
+    CHECK(readBytes == (2048ULL + 1000ULL) * 512ULL);
+    CHECK(writeBytes == (4096ULL + 2000ULL) * 512ULL);
+
+    CHECK(!tmog::parseDiskStats(QByteArrayLiteral("garbage\n"), readBytes, writeBytes));
+    CHECK(!tmog::parseDiskStats(QByteArrayLiteral("   7       0 loop0 1 0 1 0 1 0 1 0 0 0 0\n"),
+                                readBytes, writeBytes));
+}
+
 void testLinuxMemDetail()
 {
     tmog::MemInfo memory;
@@ -2320,6 +2340,7 @@ int main(int argc, char **argv)
     testStartupRoundTrip();
     testStartupWow32();
     testNetParsers();
+    testDiskStats();
     testBenchmarks();
     testServices();
     testServiceActions();

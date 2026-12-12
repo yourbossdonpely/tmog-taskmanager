@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QFont>
+#include <QPalette>
 #include <QStringList>
 
 namespace tmog::ui {
@@ -193,7 +194,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     QString sheet = QStringLiteral(R"(
         QWidget {
             color: @text;
-            font-family: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+            font-family: "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @bodypx;
             font-weight: 400;
         }
@@ -253,7 +254,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #BrandMark {
             color: @accent;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @brandpx;
             font-weight: 700;
         }
@@ -311,13 +312,13 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #PageTitle {
             color: @text;
-            font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+            font-family: "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @headingpx;
             font-weight: 600;
         }
         #DetailTitle {
             color: @text;
-            font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+            font-family: "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @detailheadingpx;
             font-weight: 500;
         }
@@ -330,7 +331,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             border: 1px solid @line;
             border-radius: 999px;
             color: @textMuted;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             padding: 4px 9px;
         }
@@ -350,7 +351,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             border-radius: 16px;
         }
         #ModuleBadge {
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             font-weight: 600;
         }
@@ -383,19 +384,19 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #SignalValue {
             color: @text;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @subheadingpx;
             font-weight: 600;
         }
         #MetricValue {
             color: @text;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @metricpx;
             font-weight: 500;
         }
         #MetricValueCompact {
             color: @text;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @compactpx;
             font-weight: 500;
         }
@@ -404,7 +405,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             font-size: @smallpx;
         }
         #MetricState {
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             font-weight: 600;
         }
@@ -440,7 +441,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #StatusText {
             color: @textMuted;
-            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
+            font-family: "SF Mono", "Cascadia Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @smallpx;
         }
         QLineEdit, QComboBox {
@@ -528,12 +529,31 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             border: none;
             outline: 0;
         }
+        QTabWidget::pane {
+            background: transparent;
+            border: none;
+        }
+        QTabBar::tab {
+            background: transparent;
+            color: @textMuted;
+            border: none;
+            border-radius: 9px;
+            padding: 6px 14px;
+            font-weight: 600;
+        }
+        QTabBar::tab:selected {
+            background: @inputFill;
+            color: @text;
+        }
+        QTabBar::tab:hover {
+            color: @text;
+        }
         QHeaderView::section {
             background: transparent;
             color: @textMuted;
             border: none;
             border-bottom: 1px solid @line;
-            padding: 6px 10px;
+            padding: 10px 10px;
             font-size: @smallpx;
             font-weight: 600;
         }
@@ -617,7 +637,20 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
 
 void apply(QApplication &app, const QString &themeId, int textScalePercent)
 {
-    app.setStyleSheet(styleSheet(themeById(themeId), textScalePercent));
+    const ThemeTokens &theme = themeById(themeId);
+    app.setStyleSheet(styleSheet(theme, textScalePercent));
+    // Widgets without stylesheet coverage (tab pages, tree viewports, combo
+    // popups) paint from the palette; without this they follow the OS light/
+    // dark mode and clash with the active theme (the dark-box bug).
+    QPalette palette = app.palette();
+    palette.setColor(QPalette::Base, theme.panelRaised);
+    palette.setColor(QPalette::Window, theme.surface);
+    palette.setColor(QPalette::Button, theme.panelRaised);
+    palette.setColor(QPalette::WindowText, theme.text);
+    palette.setColor(QPalette::Text, theme.text);
+    palette.setColor(QPalette::ButtonText, theme.text);
+    palette.setColor(QPalette::PlaceholderText, theme.textMuted);
+    app.setPalette(palette);
 }
 
 } // namespace tmog::ui

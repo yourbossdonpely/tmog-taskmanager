@@ -17,6 +17,10 @@ struct PlatformState
     quint64 networkReceive = 0;
     quint64 networkTransmit = 0;
 
+    bool hasDisk = false;
+    quint64 diskReadBytes = 0;
+    quint64 diskWriteBytes = 0;
+
     // Per-logical-processor totals for the previous sample (Linux/macOS).
     bool hasCoreCpu = false;
     QVector<CpuTimes> coreCpu;
@@ -99,6 +103,10 @@ struct PlatformState
     WinPdhCounter winCacheBytes;
     WinPdhCounter winPagefileUsage;
     WinPdhCounter winCompressionWs;
+    WinPdhCounter winDiskRead;
+    WinPdhCounter winDiskWrite;
+    void *winWbemServices = nullptr;
+    bool winWbemTried = false;
 #endif
 };
 

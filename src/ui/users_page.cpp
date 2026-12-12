@@ -88,9 +88,9 @@ UsersPage::UsersPage(QWidget *parent)
     for (int column = 1; column < 5; ++column) {
         m_sessions->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    m_sessions->header()->setSortIndicatorShown(true);
+    m_sessions->header()->setSortIndicatorShown(false);
     m_sessions->setUniformRowHeights(true);
-    m_sessions->setSortingEnabled(true);
+    m_sessions->setSortingEnabled(true); m_sessions->header()->setSortIndicatorShown(false);
     m_sessions->sortByColumn(4, Qt::DescendingOrder);
     m_sessions->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_sessions->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -114,9 +114,9 @@ UsersPage::UsersPage(QWidget *parent)
     for (int column = 2; column < 6; ++column) {
         m_accounts->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    m_accounts->header()->setSortIndicatorShown(true);
+    m_accounts->header()->setSortIndicatorShown(false);
     m_accounts->setUniformRowHeights(true);
-    m_accounts->setSortingEnabled(true);
+    m_accounts->setSortingEnabled(true); m_accounts->header()->setSortIndicatorShown(false);
     m_accounts->sortByColumn(0, Qt::AscendingOrder);
     m_accounts->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_accounts->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -220,7 +220,7 @@ void UsersPage::rebuildSessions()
             selected = item;
         }
     }
-    m_sessions->setSortingEnabled(true);
+    m_sessions->setSortingEnabled(true); m_sessions->header()->setSortIndicatorShown(false);
     if (selected) {
         m_updatingSelection = true;
         m_sessions->setCurrentItem(selected);
@@ -253,7 +253,7 @@ void UsersPage::rebuildAccounts()
             selected = item;
         }
     }
-    m_accounts->setSortingEnabled(true);
+    m_accounts->setSortingEnabled(true); m_accounts->header()->setSortIndicatorShown(false);
     if (selected) {
         m_updatingSelection = true;
         m_accounts->setCurrentItem(selected);

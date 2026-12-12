@@ -46,8 +46,8 @@ StartupPage::StartupPage(QWidget *parent)
     for (int column = 1; column < 4; ++column) {
         m_tree->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    m_tree->header()->setSortIndicatorShown(true);
-    m_tree->setSortingEnabled(true);
+    m_tree->header()->setSortIndicatorShown(false);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(0, Qt::AscendingOrder);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -169,7 +169,7 @@ void StartupPage::rebuildTable()
             selected = item;
         }
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     if (selected) {
         m_tree->setCurrentItem(selected);
     }

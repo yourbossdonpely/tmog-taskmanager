@@ -627,6 +627,38 @@ void readGpuLinux(MetricsSnapshot &snapshot)
                              QStringLiteral("Busiest of %1 DRM cards").arg(usable));
 }
 
+void readDiskIoLinux(PlatformState &state, MetricsSnapshot &snapshot, double elapsedSeconds)
+{
+    quint64 readBytes = 0;
+    quint64 writeBytes = 0;
+    if (!parseDiskStats(readFile("/proc/diskstats"), readBytes, writeBytes)) {
+        snapshot.diskReadPerSecond =
+            Reading::unavailable(QStringLiteral("Cannot read /proc/diskstats"));
+        snapshot.diskWritePerSecond =
+            Reading::unavailable(QStringLiteral("Cannot read /proc/diskstats"));
+        return;
+    }
+    const auto rate = [elapsedSeconds](quint64 current, quint64 previous) -> Reading {
+        if (elapsedSeconds <= 0.0 || current < previous) {
+            return Reading::unavailable(QStringLiteral("Disk counters did not advance"));
+        }
+        return Reading::available(static_cast<double>(current - previous) / elapsedSeconds,
+                                  QStringLiteral("Whole-disk totals"));
+    };
+    if (!state.hasDisk) {
+        snapshot.diskReadPerSecond =
+            Reading::pending(QStringLiteral("Collecting first disk sample"));
+        snapshot.diskWritePerSecond =
+            Reading::pending(QStringLiteral("Collecting first disk sample"));
+    } else {
+        snapshot.diskReadPerSecond = rate(readBytes, state.diskReadBytes);
+        snapshot.diskWritePerSecond = rate(writeBytes, state.diskWriteBytes);
+    }
+    state.diskReadBytes = readBytes;
+    state.diskWriteBytes = writeBytes;
+    state.hasDisk = true;
+}
+
 MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
 {
     MetricsSnapshot snapshot;
@@ -655,6 +687,8 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
     } else {
         snapshot.cpuPercent = Reading::unavailable(QStringLiteral("Cannot read /proc/stat"));
     }
+
+    readDiskIoLinux(state, snapshot, elapsedSeconds);
 
     ProcPressure pressure;
     if (parseProcPressure(stat, pressure)) {

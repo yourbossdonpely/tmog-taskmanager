@@ -79,10 +79,10 @@ ProcessesPage::ProcessesPage(QWidget *parent)
     for (int column = 1; column < 5; ++column) {
         m_tree->headerItem()->setTextAlignment(column, Qt::AlignRight | Qt::AlignVCenter);
     }
-    m_tree->header()->setSortIndicatorShown(true);
+    m_tree->header()->setSortIndicatorShown(false);
     m_tree->header()->setSectionsClickable(true);
     m_tree->setUniformRowHeights(true);
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(3, Qt::DescendingOrder);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -241,7 +241,7 @@ void ProcessesPage::rebuildTree()
             selected = item;
         }
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     if (selected) {
         m_tree->setCurrentItem(selected);
     }

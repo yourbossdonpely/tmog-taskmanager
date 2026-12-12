@@ -401,9 +401,10 @@ SummaryPage::SummaryPage(QWidget *parent)
     m_processTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_processTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_processTable->setTextElideMode(Qt::ElideRight);
-    // No scrollbars: the Name column elides and the row count fits the card.
+    // The Name column elides (never a horizontal scrollbar); the list itself
+    // scrolls inside its card so many more processes can be shown.
     m_processTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_cpuDelegate = new PercentBarDelegate(m_processTable);
     m_cpuDelegate->setAccent(m_theme.cpu);
     m_processTable->setItemDelegateForColumn(2, m_cpuDelegate);
@@ -728,6 +729,11 @@ void SummaryPage::applyReadings()
         if (!snapshot.storageName.isEmpty()) {
             storageDetail += QStringLiteral(" · ") + snapshot.storageName;
         }
+        if (snapshot.diskReadPerSecond.hasValue() && snapshot.diskWritePerSecond.hasValue()) {
+            storageDetail += QStringLiteral(" · ↓%1 ↑%2")
+                                 .arg(formatRate(snapshot.diskReadPerSecond.value),
+                                      formatRate(snapshot.diskWritePerSecond.value));
+        }
     } else {
         storageDetail = snapshot.storagePercent.detail;
     }
@@ -806,14 +812,7 @@ void SummaryPage::refreshProcessTable()
         }
         return a.pid < b.pid;
     });
-    int shown = qMin(12, rows.size());
-    if (m_processTable->viewport()->height() > 0) {
-        // Fit whole rows inside the card; no scrollbar, no half-cut row.
-        const int rowH = qMax(1, m_processTable->verticalHeader()->defaultSectionSize());
-        const int headerH = m_processTable->horizontalHeader()->height();
-        const int fit = qMax(3, (m_processTable->viewport()->height() - headerH - 2) / rowH);
-        shown = qMin(shown, fit);
-    }
+    const int shown = qMin(30, rows.size());
     double maxCpu = 0.0;
     for (int i = 0; i < shown; ++i) {
         maxCpu = std::max(maxCpu, rows.at(i).cpu);

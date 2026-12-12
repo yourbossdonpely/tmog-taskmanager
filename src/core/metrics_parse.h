@@ -102,6 +102,9 @@ void parseProcNet(const QByteArray &contents,
                   const QString &protocol,
                   QVector<ProcNetConnection> &out);
 bool parseNetDev(const QByteArray &contents, NetCounters &out);
+// Whole-disk sector totals (partitions, loop and ram devices excluded),
+// converted to bytes (512-byte sectors).
+bool parseDiskStats(const QByteArray &contents, quint64 &readBytes, quint64 &writeBytes);
 bool parseProcPressure(const QByteArray &contents, ProcPressure &out);
 
 struct PasswdUser

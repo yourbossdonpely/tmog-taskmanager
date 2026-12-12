@@ -27,6 +27,9 @@
 #include <lmerr.h>
 #include <winsvc.h>
 #include <wtsapi32.h>
+#include <wbemidl.h>
+
+#pragma comment(lib, "wbemuuid.lib")
 
 #include <cstring>
 #include <vector>
@@ -299,16 +302,112 @@ void readFrequency(PlatformState &state, MetricsSnapshot &snapshot)
     snapshot.frequency.maxMHz = Reading::available(maxMhz, QStringLiteral("Fastest core"));
 }
 
-void readBattery(MetricsSnapshot &snapshot)
+// Battery flow via WMI BatteryStatus (root\wmi): ChargeRate/DischargeRate in
+// milliwatts. Sign convention matches macOS Amperage: positive charges.
+Reading readBatteryFlowReading(PlatformState &state, bool onAcLine)
+{
+    auto *slot = reinterpret_cast<IWbemServices **>(&state.winWbemServices);
+    if (!state.winWbemTried) {
+        state.winWbemTried = true;
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE) {
+            IWbemLocator *locator = nullptr;
+            if (SUCCEEDED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER,
+                                           IID_IWbemLocator,
+                                           reinterpret_cast<void **>(&locator)))
+                && locator != nullptr) {
+                IWbemServices *services = nullptr;
+                BSTR ns = SysAllocString(L"ROOT\\WMI");
+                const HRESULT connected = locator->ConnectServer(ns, nullptr, nullptr, nullptr, 0,
+                                                                 nullptr, nullptr, &services);
+                SysFreeString(ns);
+                if (SUCCEEDED(connected) && services != nullptr) {
+                    CoSetProxyBlanket(services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr,
+                                      RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
+                                      nullptr, EOAC_NONE);
+                    *slot = services;
+                }
+                locator->Release();
+            }
+        }
+    }
+    IWbemServices *services = *slot;
+    if (services == nullptr) {
+        return Reading::unavailable(QStringLiteral("Battery WMI unavailable"));
+    }
+    IEnumWbemClassObject *enumerator = nullptr;
+    BSTR language = SysAllocString(L"WQL");
+    BSTR query = SysAllocString(L"SELECT ChargeRate, DischargeRate FROM BatteryStatus");
+    const HRESULT hr = services->ExecQuery(
+        language, query, WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr,
+        &enumerator);
+    SysFreeString(language);
+    SysFreeString(query);
+    if (FAILED(hr) || enumerator == nullptr) {
+        return Reading::unavailable(QStringLiteral("Battery flow query failed"));
+    }
+    Reading result = Reading::unavailable(QStringLiteral("Battery flow not reported"));
+    ULONG returned = 0;
+    IWbemClassObject *obj = nullptr;
+    if (SUCCEEDED(enumerator->Next(WBEM_INFINITE, 1, &obj, &returned)) && returned == 1
+        && obj != nullptr) {
+        const auto readLong = [&obj](const wchar_t *name, long &value) {
+            VARIANT v;
+            VariantInit(&v);
+            if (FAILED(obj->Get(name, 0, &v, 0, 0))) {
+                VariantClear(&v);
+                return false;
+            }
+            bool ok = false;
+            if (v.vt == VT_I4) {
+                value = v.lVal;
+                ok = true;
+            } else if (v.vt == VT_UI4) {
+                value = static_cast<long>(v.ulVal);
+                ok = true;
+            } else if (v.vt == VT_I2) {
+                value = v.iVal;
+                ok = true;
+            } else if (v.vt == VT_UI2) {
+                value = v.uiVal;
+                ok = true;
+            }
+            VariantClear(&v);
+            return ok;
+        };
+        long chargeRate = 0;
+        long dischargeRate = 0;
+        const bool haveCharge = readLong(L"ChargeRate", chargeRate);
+        const bool haveDischarge = readLong(L"DischargeRate", dischargeRate);
+        if (haveCharge || haveDischarge) {
+            const long long milliwatts =
+                onAcLine ? static_cast<long long>(chargeRate)
+                         : -static_cast<long long>(dischargeRate);
+            const double watts = static_cast<double>(milliwatts) / 1000.0;
+            result = (watts < -250.0 || watts > 250.0)
+                ? Reading::unavailable(QStringLiteral("Battery flow implausible"))
+                : Reading::available(watts,
+                                     QStringLiteral("%1 mW (positive charges)").arg(milliwatts));
+        }
+        obj->Release();
+    }
+    enumerator->Release();
+    return result;
+}
+
+void readBattery(PlatformState &state, MetricsSnapshot &snapshot)
 {
     SYSTEM_POWER_STATUS status{};
     if (!GetSystemPowerStatus(&status)) {
         snapshot.power.batteryPercent =
             Reading::unavailable(QStringLiteral("Battery status unavailable"));
+        snapshot.power.batteryFlowW =
+            Reading::unavailable(QStringLiteral("Battery status unavailable"));
         return;
     }
     if (status.BatteryFlag == 128 || status.BatteryFlag == 255) {
         snapshot.power.batteryPercent = Reading::unavailable(QStringLiteral("No battery"));
+        snapshot.power.batteryFlowW = Reading::unavailable(QStringLiteral("No battery"));
         snapshot.power.batteryState = QStringLiteral("No battery");
         return;
     }
@@ -319,6 +418,7 @@ void readBattery(MetricsSnapshot &snapshot)
     } else if (status.ACLineStatus == 0) {
         snapshot.power.batteryState = QStringLiteral("On battery");
     }
+    snapshot.power.batteryFlowW = readBatteryFlowReading(state, status.ACLineStatus == 1);
     if (status.BatteryLifePercent > 100) {
         snapshot.power.batteryPercent =
             Reading::unavailable(QStringLiteral("Battery level unknown"));
@@ -1296,8 +1396,43 @@ QString gpuAdapterId(const QString &instance)
     return instance.mid(luid, (phys < 0 ? instance.size() : phys) - luid);
 }
 
+void readDiskIo(PlatformState &state, MetricsSnapshot &snapshot)
+{
+    state.winDiskRead.path = L"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec";
+    state.winDiskWrite.path = L"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec";
+    QVector<QPair<QString, double>> readSamples;
+    QVector<QPair<QString, double>> writeSamples;
+    QString error;
+    QString writeError;
+    const bool readOk = pdhSamples(state.winDiskRead, readSamples, error);
+    const bool writeOk = pdhSamples(state.winDiskWrite, writeSamples, writeError);
+    const auto sumValues = [](const QVector<QPair<QString, double>> &samples) {
+        double total = 0.0;
+        for (const auto &sample : samples) {
+            total += qMax(0.0, sample.second);
+        }
+        return total;
+    };
+    snapshot.diskReadPerSecond =
+        !readOk ? (error.isEmpty()
+                       ? Reading::pending(QStringLiteral("Collecting first disk sample"))
+                       : Reading::unavailable(error))
+                : Reading::available(sumValues(readSamples),
+                                     QStringLiteral("Physical disk totals"));
+    snapshot.diskWritePerSecond =
+        !writeOk ? (writeError.isEmpty()
+                        ? Reading::pending(QStringLiteral("Collecting first disk sample"))
+                        : Reading::unavailable(writeError))
+                 : Reading::available(sumValues(writeSamples),
+                                      QStringLiteral("Physical disk totals"));
+}
+
 void readGpu(PlatformState &state, MetricsSnapshot &snapshot)
 {
+    // Windows exposes no public GPU clock counter (PDH has utilization and
+    // memory only); say so instead of inventing a frequency.
+    snapshot.gpu.clockMHz =
+        Reading::unavailable(QStringLiteral("GPU clock not exposed by Windows counters"));
     state.winGpuEngine.path = L"\\GPU Engine(*)\\Utilization Percentage";
     QVector<QPair<QString, double>> samples;
     QString error;
@@ -1458,7 +1593,8 @@ MetricsSnapshot samplePlatform(PlatformState &state, double elapsedSeconds)
     readGpu(state, snapshot);
     readThermal(state, snapshot);
     readFrequency(state, snapshot);
-    readBattery(snapshot);
+    readBattery(state, snapshot);
+    readDiskIo(state, snapshot);
     readSystemInfo(snapshot);
     readStartup(state, snapshot);
     readConnections(snapshot);

@@ -97,9 +97,9 @@ InstalledAppsPage::InstalledAppsPage(QWidget *parent)
     m_tree->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(5, QHeaderView::Stretch);
-    m_tree->header()->setSortIndicatorShown(true);
+    m_tree->header()->setSortIndicatorShown(false);
     m_tree->setUniformRowHeights(true);
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(0, Qt::AscendingOrder);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -246,7 +246,7 @@ void InstalledAppsPage::rebuildTable()
             selected = item;
         }
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     if (selected) {
         m_tree->setCurrentItem(selected);
     }

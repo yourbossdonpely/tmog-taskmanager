@@ -34,7 +34,7 @@ QTreeWidget *makeTree(QWidget *parent, const QStringList &headers)
     for (int i = 1; i < headers.size(); ++i) {
         tree->header()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
     }
-    tree->setSortingEnabled(true);
+    tree->setSortingEnabled(true); tree->header()->setSortIndicatorShown(false); tree->header()->setSortIndicatorShown(false);
     tree->sortByColumn(0, Qt::AscendingOrder);
     tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -216,7 +216,7 @@ void DriversPage::showDrivers(const QVector<DriverInfo> &drivers, const QString 
         item->setData(0, Qt::UserRole, driver.name);
         m_tree->addTopLevelItem(item);
     }
-    m_tree->setSortingEnabled(true);
+    m_tree->setSortingEnabled(true); m_tree->header()->setSortIndicatorShown(false);
     m_tree->sortByColumn(0, Qt::AscendingOrder);
     applyFilter();
     refreshDetail();
@@ -247,7 +247,7 @@ void DriversPage::showDevices(const QVector<PnpDeviceInfo> &devices, const QStri
         item->setData(0, Qt::UserRole, row);
         m_devicesTree->addTopLevelItem(item);
     }
-    m_devicesTree->setSortingEnabled(true);
+    m_devicesTree->setSortingEnabled(true); m_devicesTree->header()->setSortIndicatorShown(false);
     // Problems first: Error collates before OK and Unknown, and rows sharing
     // a status keep the provider's name order under the tree's stable sort.
     m_devicesTree->sortByColumn(2, Qt::AscendingOrder);

@@ -462,11 +462,16 @@ void PerformancePage::refreshRows()
                ? QStringLiteral("Non-loopback traffic")
                : network.detail,
            network.hasValue());
+    QString storageDetail = snapshot.storagePercent.detail;
+    if (snapshot.diskReadPerSecond.hasValue() && snapshot.diskWritePerSecond.hasValue()) {
+        storageDetail += QStringLiteral(" · ↓%1 ↑%2")
+                             .arg(formatRate(snapshot.diskReadPerSecond.value),
+                                  formatRate(snapshot.diskWritePerSecond.value));
+    }
     setRow(Subsystem::Storage,
            snapshot.storagePercent.hasValue() ? formatPercent(snapshot.storagePercent.value)
                                               : QStringLiteral("—"),
-           snapshot.storagePercent.hasValue() ? snapshot.storagePercent.detail
-                                              : snapshot.storagePercent.detail,
+           storageDetail,
            snapshot.storagePercent.hasValue());
     setRow(Subsystem::Pressure,
            snapshot.processPressure.hasValue() ? formatRatio(snapshot.processPressure.value)

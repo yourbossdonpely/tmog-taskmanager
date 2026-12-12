@@ -70,6 +70,14 @@ MetricsSnapshot MetricsSampler::sample()
     m_state->lastSample = now;
 
     MetricsSnapshot snapshot = detail::samplePlatform(m_state->platform, elapsed);
+    if (!snapshot.diskReadPerSecond.hasValue() && snapshot.diskReadPerSecond.detail.isEmpty()) {
+        snapshot.diskReadPerSecond =
+            Reading::unavailable(QStringLiteral("Disk throughput unavailable on this platform"));
+    }
+    if (!snapshot.diskWritePerSecond.hasValue() && snapshot.diskWritePerSecond.detail.isEmpty()) {
+        snapshot.diskWritePerSecond =
+            Reading::unavailable(QStringLiteral("Disk throughput unavailable on this platform"));
+    }
     snapshot.systemInfo.osName = QSysInfo::prettyProductName();
     snapshot.systemInfo.kernel = QSysInfo::kernelVersion();
     snapshot.systemInfo.arch = QSysInfo::currentCpuArchitecture();
