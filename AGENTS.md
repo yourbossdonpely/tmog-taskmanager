@@ -1,8 +1,10 @@
 # Working in this repo
 
-- 100x is part of the development workflow, never the product: the repo lives at
-  `tools/100x-engineer-skill` (git submodule) and is installed on this machine.
-  Run state lives in `.100x/` (git-ignored, never packaged).
+- MANDATORY (see README, "Development workflow — 100x is mandatory"): nothing is
+  built without going through the 100x system. 100x is the development workflow,
+  never the product: the repo lives at `tools/100x-engineer-skill` (git submodule)
+  and is installed on this machine. Run state lives in `.100x/` (git-ignored,
+  never packaged). Every change needs its gates: build, tests, smoke, screenshots.
 - Model jobs are solo by the owner's choice: this chat's model builds and grades
   its own work in writing (see `.100x/solo/` challenge files). Reports must say
   nobody else looked.

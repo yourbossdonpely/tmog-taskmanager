@@ -190,6 +190,26 @@ signatures establish integrity against the published keys, not identity against 
 certificate authority. The app does not auto-update yet; `latest.json` is the signed
 manifest for future updater wiring.
 
+## Development workflow — 100x is mandatory
+
+**Rule: nothing in this repository is built without going through the 100x system.**
+Every code, UI or behavior change must be made through the 100x skill
+(`tools/100x-engineer-skill`, a git submodule used for development only) and
+must pass its gates before it counts as done:
+
+- Run state lives in `.100x/` (git-ignored); the run's mode is **solo** by the
+  owner's standing choice — the working model builds and grades its own work in
+  writing (challenge files in `.100x/solo/`), and every report must say that
+  nobody else looked.
+- Logic changes carry verified properties in `verify/ledger.tsv`
+  (`100x verify cover` / `run` / hand-seeded failing runs in `verify/red/`).
+- No change is done without evidence: Release build, `tmog_tests`, the
+  `--smoke-gui` walk, and screenshots at 1800×1156, 1200×800 and 1200×760 with
+  a scrollbar/clipping audit. Data tables may scroll internally; pages may not.
+- 100x is development tooling only: it is never compiled into the app, never
+  referenced by CMake install rules or packaging, and never shipped in any
+  installer. See `AGENTS.md` for the short form every coding session follows.
+
 ## Build
 
 The application is built with CMake and Qt 6 Widgets. Planned minimums:
