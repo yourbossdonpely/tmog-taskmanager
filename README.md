@@ -1,5 +1,7 @@
 # TaskManagerOG by Don PELY
 
+<p align="center"><img src="assets/icons/hicolor/256.png" width="128" alt="TaskManagerOG by Don PELY app icon — gold gauge with download arrow"></p>
+
 [![CI](https://github.com/yourbossdonpely/tmog-taskmanager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yourbossdonpely/tmog-taskmanager/actions/workflows/ci.yml)
 
 **A native, privacy-first task manager for Windows, macOS and Linux.**

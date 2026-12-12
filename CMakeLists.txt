@@ -165,7 +165,7 @@ set_target_properties(TaskManagerOG PROPERTIES
 if(APPLE)
     set(TMOG_ICONSET ${CMAKE_CURRENT_BINARY_DIR}/AppIcon.iconset)
     set(TMOG_ICNS ${CMAKE_CURRENT_BINARY_DIR}/AppIcon.icns)
-    set(TMOG_MASTER ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/logo-master-green.png)
+    set(TMOG_MASTER ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/logo-master-gold.png)
     add_custom_command(
         OUTPUT ${TMOG_ICNS}
         COMMAND ${CMAKE_COMMAND} -E remove_directory ${TMOG_ICONSET}

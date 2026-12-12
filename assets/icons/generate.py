@@ -128,6 +128,148 @@ def draw_bars(base: Image.Image, well: tuple[int, int, int, int], palette: dict)
     base.alpha_composite(cap, (boxes[-1][0], boxes[-1][1]))
 
 
+GOLD_TOP = (246, 216, 124)
+GOLD_BOTTOM = (199, 150, 44)
+GOLD_EDGE = (138, 100, 20)
+GOLD_LINE = (122, 92, 20)
+PINK = (240, 107, 168)
+CREAM = (243, 234, 210)
+
+
+def build_gold_master() -> Image.Image:
+    """Gold instrument tile (owner's SSD-cloner reference style, redrawn):
+    tilted gold body with corner screws, black gauge face with a pink ring
+    and tick marks, and a gold download arrow at the center over a tray.
+    Transparent background. Original drawing, no reference pixels used."""
+    import math
+
+    base = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    # --- tilted gold tile on an oversize layer, then center-crop ---
+    big = 1400
+    tile = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    inset = (big - 980) // 2
+    td.rounded_rectangle([inset, inset + 26, inset + 980, inset + 980 + 26],
+                         radius=210, fill=GOLD_EDGE + (255,))
+    grad = vertical_gradient(980, GOLD_TOP, GOLD_BOTTOM).convert("RGBA")
+    grad.putalpha(rounded_mask(980, 210))
+    tile.alpha_composite(grad, (inset, inset))
+    td = ImageDraw.Draw(tile)
+    for sx, sy, ang in ((inset + 84, inset + 84, 25), (inset + 896, inset + 84, -30),
+                        (inset + 84, inset + 896, 60), (inset + 896, inset + 896, 10)):
+        td.ellipse([sx - 30, sy - 30, sx + 30, sy + 30],
+                   fill=(176, 134, 32, 255), outline=GOLD_LINE + (255,), width=6)
+        dx = math.cos(math.radians(ang)) * 19
+        dy = math.sin(math.radians(ang)) * 19
+        td.line([sx - dx, sy - dy, sx + dx, sy + dy], fill=GOLD_LINE + (255,), width=9)
+    td.ellipse([inset + 688, inset + 856, inset + 722, inset + 890],
+               fill=CREAM + (255,), outline=GOLD_LINE + (255,), width=5)
+    td.ellipse([inset + 740, inset + 856, inset + 774, inset + 890],
+               fill=PINK + (255,), outline=GOLD_LINE + (255,), width=5)
+    tile = tile.rotate(-12, resample=Image.BICUBIC, center=(big / 2, big / 2))
+    off = (big - SIZE) // 2
+    base.alpha_composite(tile.crop((off, off, off + SIZE, off + SIZE)))
+
+    cx = cy = SIZE // 2
+    r = 302
+    # --- black gauge face with a soft top-left light ---
+    face = vertical_gradient(SIZE, (42, 43, 49), (15, 16, 19)).convert("RGBA")
+    fmask = Image.new("L", (SIZE, SIZE), 0)
+    ImageDraw.Draw(fmask).ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+    face.putalpha(fmask)
+    base.alpha_composite(face)
+    draw = ImageDraw.Draw(base)
+    draw.ellipse([cx - r + 4, cy - r + 4, cx + r - 4, cy + r - 4],
+                 outline=PINK + (255,), width=24)
+    # --- tick marks inside the ring ---
+    for i in range(60):
+        a = math.radians(i * 6)
+        major = i % 5 == 0
+        r_out = r - 26
+        r_in = r - 56 if major else r - 45
+        draw.line([cx + math.cos(a) * r_in, cy + math.sin(a) * r_in,
+                   cx + math.cos(a) * r_out, cy + math.sin(a) * r_out],
+                  fill=CREAM + (255,), width=12 if major else 7)
+    # --- pink hand toward eight o'clock ---
+    hx, hy = cx - 168, cy + 98
+    draw.line([cx, cy, hx, hy], fill=PINK + (255,), width=17)
+    draw.ellipse([hx - 14, hy - 14, hx + 14, hy + 14], fill=PINK + (255,))
+    # --- gold download arrow, gradient-filled and outlined ---
+    arrow_grad = vertical_gradient(SIZE, (248, 222, 139), (224, 170, 46)).convert("RGBA")
+    amask = Image.new("L", (SIZE, SIZE), 0)
+    am = ImageDraw.Draw(amask)
+    am.rounded_rectangle([cx - 31, cy - 118, cx + 31, cy + 96], radius=28, fill=255)
+    am.polygon([(cx - 84, cy + 72), (cx + 84, cy + 72), (cx, cy + 184)], fill=255)
+    arrow_grad.putalpha(amask)
+    base.alpha_composite(arrow_grad)
+    draw = ImageDraw.Draw(base)
+    draw.rounded_rectangle([cx - 31, cy - 118, cx + 31, cy + 96], radius=28,
+                           outline=(150, 110, 24, 255), width=9)
+    draw.line([(cx - 84, cy + 72), (cx, cy + 184), (cx + 84, cy + 72)],
+              fill=(150, 110, 24, 255), width=9)
+    # --- tray the arrow points into ---
+    draw.rounded_rectangle([cx - 118, cy + 198, cx + 118, cy + 226], radius=14,
+                           fill=CREAM + (255,))
+    # --- hub ---
+    draw.ellipse([cx - 54, cy - 54, cx + 54, cy + 54],
+                 outline=(240, 200, 90, 255), width=10)
+    draw.ellipse([cx - 44, cy - 44, cx + 44, cy + 44],
+                 fill=(43, 34, 22, 255), outline=PINK + (255,), width=12)
+    return base
+
+
+def build_gold_svg() -> str:
+    """Scalable twin of build_gold_master (Linux scalable icon)."""
+    import math
+
+    ticks = []
+    for i in range(60):
+        a = math.radians(i * 6)
+        major = i % 5 == 0
+        r_out, r_in = 276, 246 if major else 257
+        x1, y1 = 512 + math.cos(a) * r_in, 512 + math.sin(a) * r_in
+        x2, y2 = 512 + math.cos(a) * r_out, 512 + math.sin(a) * r_out
+        ticks.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+                     f'stroke="#F3EAD2" stroke-width="{12 if major else 7}" stroke-linecap="round"/>')
+    screws = []
+    for sx, sy, ang in ((186, 186, 25), (838, 186, -30), (186, 838, 60), (838, 838, 10)):
+        dx = math.cos(math.radians(ang)) * 19
+        dy = math.sin(math.radians(ang)) * 19
+        screws.append(f'<circle cx="{sx}" cy="{sy}" r="30" fill="#B08620" stroke="#7A5C14" stroke-width="6"/>'
+                      f'<line x1="{sx - dx:.1f}" y1="{sy - dy:.1f}" x2="{sx + dx:.1f}" y2="{sy + dy:.1f}" stroke="#7A5C14" stroke-width="9" stroke-linecap="round"/>')
+    return f'''<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6D87C"/><stop offset="1" stop-color="#C7962C"/>
+    </linearGradient>
+    <radialGradient id="face" cx="0.38" cy="0.32" r="0.95">
+      <stop offset="0" stop-color="#2C2D33"/><stop offset="1" stop-color="#101114"/>
+    </radialGradient>
+    <linearGradient id="arrow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8DE8B"/><stop offset="1" stop-color="#E0AA2E"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-12 512 512)">
+    <rect x="102" y="128" width="820" height="820" rx="210" fill="#8A6414"/>
+    <rect x="102" y="102" width="820" height="820" rx="210" fill="url(#gold)" stroke="#7A5C14" stroke-width="6"/>
+    {''.join(screws)}
+    <circle cx="790" cy="873" r="17" fill="#F3EAD2" stroke="#7A5C14" stroke-width="5"/>
+    <circle cx="842" cy="873" r="17" fill="#F06BA8" stroke="#7A5C14" stroke-width="5"/>
+  </g>
+  <circle cx="512" cy="512" r="302" fill="url(#face)"/>
+  <circle cx="512" cy="512" r="298" fill="none" stroke="#F06BA8" stroke-width="24"/>
+  {''.join(ticks)}
+  <line x1="512" y1="512" x2="344" y2="610" stroke="#F06BA8" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="344" cy="610" r="14" fill="#F06BA8"/>
+  <path d="M481 394 H543 V584 H593 L512 696 L431 584 H481 Z" fill="url(#arrow)" stroke="#966E18" stroke-width="9" stroke-linejoin="round"/>
+  <rect x="394" y="710" width="236" height="28" rx="14" fill="#F3EAD2"/>
+  <circle cx="512" cy="512" r="54" fill="none" stroke="#F0C85A" stroke-width="10"/>
+  <circle cx="512" cy="512" r="44" fill="#2B2216" stroke="#F06BA8" stroke-width="12"/>
+</svg>
+'''
+
+
 def build_master(palette_name: str) -> Image.Image:
     base = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     draw_tile(base)
@@ -154,17 +296,15 @@ def contact_sheet(master: Image.Image) -> Image.Image:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--palette", default="green", choices=list(PALETTES))
+    parser.add_argument("--palette", default="gold", choices=["gold", *PALETTES])
     parser.add_argument("--sheet-out", default=None)
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent
-    master = build_master(args.palette)
-    master.save(root / f"logo-master-{args.palette}.png")
-
-    if args.palette != "green":
-        print("alt palette: master only, product assets stay green")
-    else:
+    if args.palette == "gold":
+        master = build_gold_master()
+        master.save(root / "logo-master-gold.png")
+        (root / "logo.svg").write_text(build_gold_svg(), encoding="utf-8")
         hicolor = root / "hicolor"
         hicolor.mkdir(exist_ok=True)
         for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
@@ -175,6 +315,10 @@ def main() -> None:
         master.save(windows / "app.ico",
                     sizes=[(16, 16), (24, 24), (32, 32), (48, 48),
                            (64, 64), (128, 128), (256, 256)])
+    else:
+        master = build_master(args.palette)
+        master.save(root / f"logo-master-{args.palette}.png")
+        print("alt palette: master only, product assets stay gold")
 
     sheet_path = Path(args.sheet_out) if args.sheet_out else root / "sheet.png"
     contact_sheet(master).save(sheet_path)
