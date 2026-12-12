@@ -308,6 +308,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scroll = scroll;
     scroll->viewport()->setObjectName(QStringLiteral("ScrollViewport"));
     scroll->viewport()->setAutoFillBackground(false);
 
@@ -835,6 +836,16 @@ void SummaryPage::refreshProcessTable()
         m_processTable->setItem(i, 2, cpuItem);
         m_processTable->setItem(i, 3, memItem);
     }
+}
+
+void SummaryPage::setScrollEnabled(bool enabled)
+{
+    if (!m_scroll) {
+        return;
+    }
+    const auto policy = enabled ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    m_scroll->setVerticalScrollBarPolicy(policy);
+    m_scroll->setHorizontalScrollBarPolicy(policy);
 }
 
 void SummaryPage::resizeEvent(QResizeEvent *event)

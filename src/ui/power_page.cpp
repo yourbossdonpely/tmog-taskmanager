@@ -62,6 +62,7 @@ PowerPage::PowerPage(QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scroll = scroll;
     outer->addWidget(scroll);
 
     auto *content = new QWidget(scroll);
@@ -176,6 +177,16 @@ void PowerPage::apply(const MetricsSnapshot &snapshot)
     appendTimedSample(m_powerHistory, nowMs, snapshot.power.macWatts);
     appendTimedSample(m_freqHistory, nowMs, snapshot.frequency.averageMHz);
     refresh();
+}
+
+void PowerPage::setScrollEnabled(bool enabled)
+{
+    if (!m_scroll) {
+        return;
+    }
+    const auto policy = enabled ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    m_scroll->setVerticalScrollBarPolicy(policy);
+    m_scroll->setHorizontalScrollBarPolicy(policy);
 }
 
 void PowerPage::setTheme(const ThemeTokens &theme)

@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QLabel;
+class QScrollArea;
 
 namespace tmog::ui {
 
@@ -19,6 +20,7 @@ public:
 
     void apply(const MetricsSnapshot &snapshot);
     void setTheme(const ThemeTokens &theme);
+    void setScrollEnabled(bool enabled);
 
 private:
     void refresh();
@@ -43,6 +45,7 @@ private:
     QVector<TimedSample> m_powerHistory;
     QVector<TimedSample> m_freqHistory;
     ThemeTokens m_theme;
+    QScrollArea *m_scroll = nullptr;
     MetricsSnapshot m_snapshot;
     bool m_hasSnapshot = false;
 };

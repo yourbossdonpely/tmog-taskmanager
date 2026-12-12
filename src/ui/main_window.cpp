@@ -836,6 +836,28 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
     if (m_flightRecorderPage) {
         m_flightRecorderPage->setTheme(activeTheme);
     }
+    // At very large text the one-screen budgets cannot hold; scrolling beats
+    // unreachable clipped content there. At normal scales pages never scroll.
+    const bool scrollEnabled = m_textScale >= 150;
+    if (m_summaryPage) {
+        m_summaryPage->setScrollEnabled(scrollEnabled);
+    }
+    if (m_performancePage) {
+        m_performancePage->setScrollEnabled(scrollEnabled);
+    }
+    if (m_powerPage) {
+        m_powerPage->setScrollEnabled(scrollEnabled);
+    }
+    if (m_systemInfoPage) {
+        m_systemInfoPage->setScrollEnabled(scrollEnabled);
+    }
+    if (m_nav) {
+        m_nav->setVerticalScrollBarPolicy(scrollEnabled ? Qt::ScrollBarAsNeeded
+                                                        : Qt::ScrollBarAlwaysOff);
+    }
+    if (m_pageHeader) {
+        m_pageHeader->setFixedHeight(94 * m_textScale / 100);
+    }
     if (m_statusLeft) {
         if (m_hasSnapshot) {
             updateProviderStatus(m_lastSnapshot);

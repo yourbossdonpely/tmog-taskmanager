@@ -204,6 +204,8 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+The 100x development workflow lives in `tools/100x-engineer-skill` as a git submodule for development only — it is never built or shipped. Clone with `--recurse-submodules` or run `git submodule update --init` after cloning.
+
 On Windows, use the Visual Studio 2022 generator and the matching MSVC Qt kit:
 
 ```powershell

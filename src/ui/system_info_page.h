@@ -7,6 +7,7 @@
 
 class QFormLayout;
 class QLabel;
+class QScrollArea;
 
 namespace tmog::ui {
 
@@ -19,6 +20,7 @@ public:
 
     void apply(const MetricsSnapshot &snapshot);
     void setTheme(const ThemeTokens &theme);
+    void setScrollEnabled(bool enabled);
 
 private:
     void refresh();
@@ -40,6 +42,7 @@ private:
     QString m_gpuSignature;
 
     ThemeTokens m_theme;
+    QScrollArea *m_scroll = nullptr;
     MetricsSnapshot m_snapshot;
     bool m_hasSnapshot = false;
 };

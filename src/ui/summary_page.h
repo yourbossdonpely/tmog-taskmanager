@@ -12,6 +12,7 @@
 
 class QFrame;
 class QLabel;
+class QScrollArea;
 class QTableWidget;
 class QResizeEvent;
 
@@ -89,6 +90,8 @@ public:
 
     void apply(const MetricsSnapshot &snapshot);
     void setTheme(const ThemeTokens &theme);
+    // Page scrollbar shown only when huge text cannot fit one screen.
+    void setScrollEnabled(bool enabled);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -155,6 +158,7 @@ private:
     ThemeTokens m_theme;
     MetricsSnapshot m_snapshot;
     bool m_hasSnapshot = false;
+    QScrollArea *m_scroll = nullptr;
 };
 
 } // namespace tmog::ui

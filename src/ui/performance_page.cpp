@@ -85,6 +85,7 @@ PerformancePage::PerformancePage(QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scroll = scroll;
     scroll->viewport()->setObjectName(QStringLiteral("ScrollViewport"));
     scroll->viewport()->setAutoFillBackground(false);
 
@@ -168,7 +169,7 @@ void PerformancePage::buildRail(QWidget *parent)
         rowLayout->addWidget(icon, 0, Qt::AlignVCenter);
 
         auto *text = new QVBoxLayout();
-        text->setSpacing(1);
+        text->setSpacing(0);
         text->addWidget(label(titles[index], "SignalLabel", row));
         m_rows[index].detail = label(QStringLiteral("Waiting for samples"), "MetricDetail", row);
         m_rows[index].detail->setWordWrap(false);
@@ -194,7 +195,7 @@ void PerformancePage::buildRail(QWidget *parent)
     snapshot->setObjectName(QStringLiteral("SnapshotPanel"));
     auto *snapshotLayout = new QVBoxLayout(snapshot);
     snapshotLayout->setContentsMargins(12, 6, 12, 6);
-    snapshotLayout->setSpacing(2);
+    snapshotLayout->setSpacing(1);
     snapshotLayout->addWidget(label(QStringLiteral("Live snapshot"), "SignalLabel", snapshot));
     const auto addSnapshotRow = [&](const QString &name, QLabel *&value) {
         auto *row = new QHBoxLayout();
@@ -368,6 +369,16 @@ void PerformancePage::apply(const MetricsSnapshot &snapshot)
     }
     refreshRows();
     refreshDetail();
+}
+
+void PerformancePage::setScrollEnabled(bool enabled)
+{
+    if (!m_scroll) {
+        return;
+    }
+    const auto policy = enabled ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    m_scroll->setVerticalScrollBarPolicy(policy);
+    m_scroll->setHorizontalScrollBarPolicy(policy);
 }
 
 void PerformancePage::setTheme(const ThemeTokens &theme)

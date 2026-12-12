@@ -60,6 +60,7 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scroll = scroll;
     outer->addWidget(scroll);
 
     auto *content = new QWidget(scroll);
@@ -146,6 +147,16 @@ void SystemInfoPage::apply(const MetricsSnapshot &snapshot)
     m_snapshot = snapshot;
     m_hasSnapshot = true;
     refresh();
+}
+
+void SystemInfoPage::setScrollEnabled(bool enabled)
+{
+    if (!m_scroll) {
+        return;
+    }
+    const auto policy = enabled ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    m_scroll->setVerticalScrollBarPolicy(policy);
+    m_scroll->setHorizontalScrollBarPolicy(policy);
 }
 
 void SystemInfoPage::setTheme(const ThemeTokens &theme)
