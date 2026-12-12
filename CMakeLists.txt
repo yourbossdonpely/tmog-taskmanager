@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(TaskManagerOG
-    VERSION 0.2.1
+    VERSION 0.3.0
     DESCRIPTION "TaskManagerOG by Don PELY"
     LANGUAGES CXX
 )
