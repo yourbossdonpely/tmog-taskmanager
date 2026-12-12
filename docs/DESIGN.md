@@ -4,7 +4,7 @@
 **Short binary name:** `task-manager-og` / `TaskManagerOG.exe`
 **Bundle identifier:** `com.donpely.taskmanagerog`
 **Licence:** MIT
-**Version:** 0.3.1 (pre-alpha)
+**Version:** 0.3.2 (pre-alpha)
 
 ## 1. Intent
 
