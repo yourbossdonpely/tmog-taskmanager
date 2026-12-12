@@ -1,5 +1,6 @@
 #include "ui/icons.h"
 
+#include <QHash>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -243,6 +244,36 @@ void drawLineIcon(QPainter &painter,
     painter.restore();
 }
 
+void drawColorIcon(QPainter &painter, const QString &key, const QRectF &rect, const QColor &accent)
+{
+    constexpr qreal strokeWidth = 2.1;
+    drawLineIcon(painter, key, rect, QColor("#9aa1a9"), strokeWidth);
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath clip;
+    clip.moveTo(rect.left() + rect.width() * 0.40, rect.top());
+    clip.lineTo(rect.right(), rect.top());
+    clip.lineTo(rect.right(), rect.bottom());
+    clip.lineTo(rect.left() + rect.width() * 0.74, rect.bottom());
+    clip.closeSubpath();
+    painter.setClipPath(clip);
+    drawLineIcon(painter, key, rect, accent, strokeWidth);
+    painter.restore();
+}
+
+QPixmap colorIconPixmap(const QString &key)
+{
+    static QHash<QString, QPixmap> cache;
+    const auto found = cache.find(key);
+    if (found != cache.end()) {
+        return found.value();
+    }
+    QPixmap pixmap(QStringLiteral(":/icons/nav/%1.png").arg(key));
+    cache.insert(key, pixmap);
+    return pixmap;
+}
+
 LineIcon::LineIcon(const QString &key, QWidget *parent)
     : QWidget(parent)
     , m_key(key)
@@ -286,6 +317,12 @@ QSize LineIcon::sizeHint() const
 void LineIcon::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
+    const QPixmap pixmap = colorIconPixmap(m_key);
+    if (!pixmap.isNull()) {
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.drawPixmap(QRect(0, 0, width(), height()), pixmap);
+        return;
+    }
     drawLineIcon(painter,
                  m_key,
                  QRectF(0.0, 0.0, width(), height()),

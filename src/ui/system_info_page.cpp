@@ -1,6 +1,7 @@
 #include "ui/system_info_page.h"
 
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QClipboard>
@@ -58,6 +59,7 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(scroll);
 
     auto *content = new QWidget(scroll);
@@ -93,7 +95,6 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     m_boot = valueLabel(osCard);
     osForm->addRow(QStringLiteral("Boot time"), m_boot);
     osLayout->addLayout(osForm);
-    layout->addWidget(osCard);
 
     QVBoxLayout *cpuLayout = nullptr;
     auto *cpuCard = card(content, &cpuLayout, QStringLiteral("Processor"));
@@ -109,7 +110,6 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     m_cpuTopology = valueLabel(cpuCard);
     cpuForm->addRow(QStringLiteral("Topology"), m_cpuTopology);
     cpuLayout->addLayout(cpuForm);
-    layout->addWidget(cpuCard);
 
     QVBoxLayout *memoryLayout = nullptr;
     auto *memoryCard = card(content, &memoryLayout, QStringLiteral("Memory"));
@@ -121,7 +121,6 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     m_swapTotal = valueLabel(memoryCard);
     memoryForm->addRow(QStringLiteral("Swap total"), m_swapTotal);
     memoryLayout->addLayout(memoryForm);
-    layout->addWidget(memoryCard);
 
     QVBoxLayout *gpuLayout = nullptr;
     auto *gpuCard = card(content, &gpuLayout, QStringLiteral("Graphics"));
@@ -129,8 +128,17 @@ SystemInfoPage::SystemInfoPage(QWidget *parent)
     m_gpuForm->setHorizontalSpacing(12);
     m_gpuForm->setVerticalSpacing(4);
     gpuLayout->addLayout(m_gpuForm);
-    layout->addWidget(gpuCard);
-    layout->addStretch(1);
+
+    // 2x2 grid so every card is on screen at once, even at minimum height.
+    auto *grid = new QGridLayout();
+    grid->setSpacing(12);
+    grid->addWidget(osCard, 0, 0);
+    grid->addWidget(cpuCard, 0, 1);
+    grid->addWidget(memoryCard, 1, 0);
+    grid->addWidget(gpuCard, 1, 1);
+    grid->setRowStretch(0, 1);
+    grid->setRowStretch(1, 1);
+    layout->addLayout(grid, 1);
 }
 
 void SystemInfoPage::apply(const MetricsSnapshot &snapshot)

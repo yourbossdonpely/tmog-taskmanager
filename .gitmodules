@@ -1,0 +1,3 @@
+[submodule "tools/100x-engineer-skill"]
+	path = tools/100x-engineer-skill
+	url = https://github.com/DeadInternetStudios/100x-engineer-skill

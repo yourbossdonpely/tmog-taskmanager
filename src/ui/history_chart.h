@@ -52,6 +52,10 @@ public:
     void setScale(Scale scale);
 
     QSize sizeHint() const override;
+    // The explicit minimumHeight set by callers is the layout floor; the
+    // default minimumSizeHint would re-expand to the 170px sizeHint and
+    // silently override narrower requests.
+    QSize minimumSizeHint() const override;
 
 protected:
     void paintEvent(QPaintEvent *event) override;

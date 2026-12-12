@@ -93,12 +93,13 @@ protected:
 
         const int top = 28;
         const int bottom = height() - 28;
-        constexpr int segmentCount = 26;
         constexpr int gap = 4;
         const int segmentWidth = qBound(10, width() - 18, 22);
         const int usable = qMax(40, bottom - top);
+        // Segments shrink with the card so the gauge fits short windows.
+        const int segmentCount = qBound(8, usable / (3 + gap), 26);
         const int segmentHeight =
-            qMax(3, (usable - gap * (segmentCount - 1)) / segmentCount);
+            qMax(1, (usable - gap * (segmentCount - 1)) / segmentCount);
         const int totalHeight = segmentCount * segmentHeight + gap * (segmentCount - 1);
         const int startY = top + qMax(0, (usable - totalHeight) / 2);
         const int x = (width() - segmentWidth) / 2;
@@ -264,7 +265,7 @@ QFrame *topPanel(QWidget *parent, QVBoxLayout **layoutOut)
 {
     auto *frame = new QFrame(parent);
     frame->setObjectName(QStringLiteral("Card"));
-    frame->setMinimumHeight(260);
+    frame->setMinimumHeight(168);
     frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *layout = new QVBoxLayout(frame);
     layout->setContentsMargins(18, 16, 18, 12);
@@ -305,12 +306,14 @@ SummaryPage::SummaryPage(QWidget *parent)
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->viewport()->setObjectName(QStringLiteral("ScrollViewport"));
     scroll->viewport()->setAutoFillBackground(false);
 
     auto *content = new QWidget(scroll);
     auto *contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(22, 0, 16, 18);
+    contentLayout->setContentsMargins(22, 0, 16, 10);
     contentLayout->setSpacing(0);
 
     auto *top = new QHBoxLayout();
@@ -318,7 +321,7 @@ SummaryPage::SummaryPage(QWidget *parent)
 
     auto *gaugeCard = new QFrame(content);
     gaugeCard->setObjectName(QStringLiteral("Card"));
-    gaugeCard->setMinimumHeight(260);
+    gaugeCard->setMinimumHeight(168);
     gaugeCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *gaugeLayout = new QHBoxLayout(gaugeCard);
     gaugeLayout->setContentsMargins(8, 12, 8, 10);
@@ -353,7 +356,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     cpuLayout->addWidget(m_cpuValue);
 
     m_cpuChart = new HistoryChart(HistoryChart::Scale::Percent, cpuCard);
-    m_cpuChart->setMinimumHeight(100);
+    m_cpuChart->setMinimumHeight(54);
     cpuLayout->addWidget(m_cpuChart, 1);
 
     m_cpuDetail = new ElidedLabel(cpuCard);
@@ -397,8 +400,9 @@ SummaryPage::SummaryPage(QWidget *parent)
     m_processTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_processTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_processTable->setTextElideMode(Qt::ElideRight);
-    m_processTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // No scrollbars: the Name column elides and the row count fits the card.
+    m_processTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_cpuDelegate = new PercentBarDelegate(m_processTable);
     m_cpuDelegate->setAccent(m_theme.cpu);
     m_processTable->setItemDelegateForColumn(2, m_cpuDelegate);
@@ -411,7 +415,7 @@ SummaryPage::SummaryPage(QWidget *parent)
 
     auto *memoryCard = new QFrame(content);
     memoryCard->setObjectName(QStringLiteral("Card"));
-    memoryCard->setMinimumHeight(140);
+    memoryCard->setMinimumHeight(116);
     memoryCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *memoryLayout = new QVBoxLayout(memoryCard);
     memoryLayout->setContentsMargins(18, 14, 18, 10);
@@ -425,7 +429,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     memoryLayout->addLayout(memoryTop);
 
     m_memoryChart = new HistoryChart(HistoryChart::Scale::Percent, memoryCard);
-    m_memoryChart->setMinimumHeight(60);
+    m_memoryChart->setMinimumHeight(44);
     memoryLayout->addWidget(m_memoryChart, 1);
 
     m_taxonomyBar = new TaxonomyBar(memoryCard);
@@ -437,7 +441,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     memoryLayout->addWidget(m_memoryDetail);
     m_memoryBand = memoryCard;
     contentLayout->addWidget(memoryCard, 260);
-    contentLayout->addSpacing(11);
+    contentLayout->addSpacing(10);
 
     auto *gridTop = new QGridLayout();
     gridTop->setSpacing(11);
@@ -466,7 +470,7 @@ SummaryPage::SummaryPage(QWidget *parent)
                        0,
                        2);
     contentLayout->addLayout(gridTop, 116);
-    contentLayout->addSpacing(12);
+    contentLayout->addSpacing(10);
 
     auto *gridBottom = new QGridLayout();
     gridBottom->setSpacing(11);
@@ -773,6 +777,9 @@ void SummaryPage::refreshProcessTable()
         bool hasCpu = false;
     };
     const QVector<ProcessInfo> &all = m_snapshot.processes;
+    if (m_topBand[2]) {
+        m_processTable->setColumnHidden(1, m_topBand[2]->width() < 380);
+    }
     m_processTotal->setText(all.isEmpty() ? QStringLiteral("— total")
                                           : QStringLiteral("%1 total").arg(all.size()));
     QVector<Row> rows;
@@ -798,7 +805,14 @@ void SummaryPage::refreshProcessTable()
         }
         return a.pid < b.pid;
     });
-    const int shown = qMin(12, rows.size());
+    int shown = qMin(12, rows.size());
+    if (m_processTable->viewport()->height() > 0) {
+        // Fit whole rows inside the card; no scrollbar, no half-cut row.
+        const int rowH = qMax(1, m_processTable->verticalHeader()->defaultSectionSize());
+        const int headerH = m_processTable->horizontalHeader()->height();
+        const int fit = qMax(3, (m_processTable->viewport()->height() - headerH - 2) / rowH);
+        shown = qMin(shown, fit);
+    }
     double maxCpu = 0.0;
     for (int i = 0; i < shown; ++i) {
         maxCpu = std::max(maxCpu, rows.at(i).cpu);
@@ -827,6 +841,10 @@ void SummaryPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     layoutBands();
+    if (m_processTable && m_topBand[2]) {
+        // Narrow windows: give the Name column the PID column's room.
+        m_processTable->setColumnHidden(1, m_topBand[2]->width() < 380);
+    }
 }
 
 void SummaryPage::layoutBands()
@@ -844,52 +862,12 @@ void SummaryPage::layoutBands()
         bandMinimum(m_pressureCard.frame, m_cpuCard.frame, m_memoryCard.frame),
     };
 
-    // Must match the contentLayout construction: spacings 10/11/12, bottom margin 18.
-    const int chrome = 10 + 11 + 12 + 18;
+    // Must match the contentLayout construction: spacings 10/10/10, bottom
+    // margin 10. The allocator is unit-tested in testSummaryBandFit.
+    const int chrome = 10 + 10 + 10 + 10;
     const int budget = height() - chrome;
-    int assigned[4] = {minimums[0], minimums[1], minimums[2], minimums[3]};
-
-    int totalMin = 0;
-    for (int minimum : minimums) {
-        totalMin += minimum;
-    }
-    if (budget > totalMin) {
-        bool fixed[4] = {false, false, false, false};
-        int remaining = budget;
-        int weightSum = 0;
-        for (int weight : weights) {
-            weightSum += weight;
-        }
-        for (int pass = 0; pass < 4; ++pass) {
-            bool changed = false;
-            for (int index = 0; index < 4; ++index) {
-                if (fixed[index] || weightSum <= 0) {
-                    continue;
-                }
-                const int share = remaining * weights[index] / weightSum;
-                if (share <= minimums[index]) {
-                    assigned[index] = minimums[index];
-                    fixed[index] = true;
-                    remaining -= minimums[index];
-                    weightSum -= weights[index];
-                    changed = true;
-                }
-            }
-            if (!changed) {
-                break;
-            }
-        }
-        for (int index = 0; index < 4; ++index) {
-            if (!fixed[index] && weightSum > 0) {
-                assigned[index] = remaining * weights[index] / weightSum;
-            }
-        }
-        int assignedSum = assigned[0] + assigned[1] + assigned[2] + assigned[3];
-        for (int index = 0; assignedSum < budget; index = (index + 1) % 4) {
-            ++assigned[index];
-            ++assignedSum;
-        }
-    }
+    int assigned[4] = {0, 0, 0, 0};
+    assignBandHeights(budget, minimums, weights, assigned);
 
     for (QFrame *card : m_topBand) {
         card->setFixedHeight(assigned[0]);

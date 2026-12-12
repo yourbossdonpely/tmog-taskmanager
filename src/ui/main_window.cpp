@@ -45,6 +45,7 @@
 #include <QStackedWidget>
 #include <QPainter>
 #include <QPixmap>
+#include <QResizeEvent>
 #include <QStatusBar>
 #include <QStringList>
 #include <QTimer>
@@ -197,18 +198,20 @@ void MainWindow::buildSidebar()
 
     auto *sidebar = new QWidget(central);
     sidebar->setObjectName(QStringLiteral("Sidebar"));
-    sidebar->setFixedWidth(346);
+    sidebar->setFixedWidth(262);
     m_sidebar = sidebar;
     auto *sideLayout = new QVBoxLayout(sidebar);
     sideLayout->setContentsMargins(0, 0, 0, 0);
     sideLayout->setSpacing(0);
-    sideLayout->addSpacing(18);
+    sideLayout->addSpacing(10);
 
     m_nav = new QListWidget(sidebar);
     m_nav->setObjectName(QStringLiteral("Nav"));
     m_nav->setFrameShape(QFrame::NoFrame);
     m_nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_nav->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // The pitch fit guarantees every destination is visible at supported
+    // window sizes, so the rail never shows a scrollbar.
+    m_nav->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_nav->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_nav->setMinimumHeight(0);
     m_nav->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
@@ -237,7 +240,7 @@ void MainWindow::buildSidebar()
     auto *brand = new QWidget(sidebar);
     brand->setObjectName(QStringLiteral("BrandBlock"));
     auto *brandLayout = new QVBoxLayout(brand);
-    brandLayout->setContentsMargins(24, 12, 20, 8);
+    brandLayout->setContentsMargins(24, 6, 20, 2);
     brandLayout->setSpacing(1);
     auto *mark = new QLabel(QStringLiteral("TMOG"), brand);
     mark->setObjectName(QStringLiteral("BrandMark"));
@@ -253,7 +256,7 @@ void MainWindow::buildSidebar()
     auto *footer = new QWidget(sidebar);
     footer->setObjectName(QStringLiteral("SidebarFooter"));
     auto *footerLayout = new QHBoxLayout(footer);
-    footerLayout->setContentsMargins(10, 8, 10, 10);
+    footerLayout->setContentsMargins(10, 6, 10, 6);
     footerLayout->setSpacing(8);
 
     const QColor footerIcon = themeById(QStringLiteral("dark")).textMuted;
@@ -713,6 +716,48 @@ void MainWindow::showAbout()
     box.exec();
 }
 
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    fitNavigation();
+    // The rail viewport settles after this event; refit once layout is done.
+    QTimer::singleShot(0, this, [this]() { fitNavigation(); });
+}
+
+void MainWindow::fitNavigation()
+{
+    if (!m_nav || !m_navDelegate) {
+        return;
+    }
+    const int available = m_nav->viewport()->height();
+    if (available <= 0) {
+        return;
+    }
+    int headers = 0;
+    QString currentGroup;
+    for (const Destination &destination : m_destinations) {
+        if (destination.group != currentGroup) {
+            currentGroup = destination.group;
+            ++headers;
+        }
+    }
+    const int pitch = navDestinationPitch(available,
+                                          static_cast<int>(m_destinations.size()),
+                                          headers,
+                                          m_textScale);
+    const int headerPitch = navHeaderPitch(pitch, m_textScale);
+    if (pitch == m_navPitch && headerPitch == m_navHeaderPitch) {
+        return;
+    }
+    m_navPitch = pitch;
+    m_navHeaderPitch = headerPitch;
+    m_navDelegate->setPitch(pitch, headerPitch);
+    if (m_nav->model()) {
+        m_nav->model()->layoutChanged();
+    }
+    m_nav->viewport()->update();
+}
+
 void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
 {
     m_themeId = themeById(themeId).id;
@@ -724,16 +769,14 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
     m_settings.save();
 
     if (m_sidebar) {
-        m_sidebar->setFixedWidth(qBound(346, 346 + (m_textScale - 100) * 2, 520));
+        m_sidebar->setFixedWidth(qBound(262, 262 + (m_textScale - 100) * 2, 520));
     }
-    if (m_nav) {
-        m_nav->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-        m_nav->viewport()->update();
-    }
+    fitNavigation();
 
     const ThemeTokens &activeTheme = themeById(m_themeId);
     if (m_navDelegate) {
         m_navDelegate->setTheme(activeTheme, m_textScale);
+        m_navDelegate->setAnimated(!m_settings.getBool(QStringLiteral("appearance/reduced_motion")));
     }
     if (m_pageIcon) {
         m_pageIcon->setColor(activeTheme.textMuted);

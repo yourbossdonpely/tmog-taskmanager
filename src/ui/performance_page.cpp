@@ -83,18 +83,19 @@ PerformancePage::PerformancePage(QWidget *parent)
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->viewport()->setObjectName(QStringLiteral("ScrollViewport"));
     scroll->viewport()->setAutoFillBackground(false);
 
     auto *content = new QWidget(scroll);
-    content->setMinimumHeight(900);
     auto *layout = new QHBoxLayout(content);
     layout->setContentsMargins(22, 0, 16, 18);
     layout->setSpacing(12);
 
     m_rail = new QFrame(content);
     m_rail->setObjectName(QStringLiteral("Card"));
-    m_rail->setFixedWidth(416);
+    m_rail->setFixedWidth(400);
     buildRail(m_rail);
     layout->addWidget(m_rail, 0);
 
@@ -111,11 +112,11 @@ PerformancePage::PerformancePage(QWidget *parent)
 void PerformancePage::buildRail(QWidget *parent)
 {
     auto *layout = new QVBoxLayout(parent);
-    layout->setContentsMargins(16, 18, 16, 16);
+    layout->setContentsMargins(16, 6, 16, 8);
     layout->setSpacing(0);
     layout->addWidget(label(QStringLiteral("Subsystems"), "CardTitle", parent));
     layout->addWidget(label(QStringLiteral("Choose a history to inspect."), "MetricDetail", parent));
-    layout->addSpacing(16);
+    layout->addSpacing(6);
 
     const QString titles[8] = {
         QStringLiteral("CPU"),
@@ -151,53 +152,55 @@ void PerformancePage::buildRail(QWidget *parent)
     for (int index = 0; index < 8; ++index) {
         auto *row = new QFrame(parent);
         row->setObjectName(QStringLiteral("SubsystemRow"));
-        row->setMinimumHeight(84);
-        row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        row->setMinimumHeight(46);
+        row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         row->setCursor(Qt::PointingHandCursor);
         row->setProperty("rowIndex", index);
         row->installEventFilter(this);
 
         auto *rowLayout = new QHBoxLayout(row);
-        rowLayout->setContentsMargins(14, 11, 12, 11);
-        rowLayout->setSpacing(12);
+        rowLayout->setContentsMargins(12, 3, 12, 3);
+        rowLayout->setSpacing(10);
 
         auto *icon = new LineIcon(icons[index], row);
         icon->setIconSize(20);
         icon->setColor(accents[index]);
-        rowLayout->addWidget(icon, 0, Qt::AlignTop);
+        rowLayout->addWidget(icon, 0, Qt::AlignVCenter);
 
         auto *text = new QVBoxLayout();
-        text->setSpacing(2);
+        text->setSpacing(1);
         text->addWidget(label(titles[index], "SignalLabel", row));
-        m_rows[index].value = label(QStringLiteral("—"), "SignalValue", row);
-        m_rows[index].value->setWordWrap(false);
-        text->addWidget(m_rows[index].value);
         m_rows[index].detail = label(QStringLiteral("Waiting for samples"), "MetricDetail", row);
+        m_rows[index].detail->setWordWrap(false);
         text->addWidget(m_rows[index].detail);
         rowLayout->addLayout(text, 1);
+
+        m_rows[index].value = label(QStringLiteral("—"), "SignalValue", row);
+        m_rows[index].value->setWordWrap(false);
+        rowLayout->addWidget(m_rows[index].value, 0, Qt::AlignVCenter);
 
         m_rows[index].frame = row;
         m_rows[index].accent = accents[index];
         styleRow(static_cast<Subsystem>(index));
         layout->addWidget(row);
         if (index < 7) {
-            layout->addSpacing(7);
+            layout->addSpacing(1);
         }
     }
 
-    layout->addSpacing(16);
+    layout->addSpacing(10);
 
     auto *snapshot = new QFrame(parent);
     snapshot->setObjectName(QStringLiteral("SnapshotPanel"));
     auto *snapshotLayout = new QVBoxLayout(snapshot);
-    snapshotLayout->setContentsMargins(14, 12, 14, 12);
-    snapshotLayout->setSpacing(7);
-    snapshotLayout->addWidget(label(QStringLiteral("Live snapshot"), "CardTitle", snapshot));
+    snapshotLayout->setContentsMargins(12, 6, 12, 6);
+    snapshotLayout->setSpacing(2);
+    snapshotLayout->addWidget(label(QStringLiteral("Live snapshot"), "SignalLabel", snapshot));
     const auto addSnapshotRow = [&](const QString &name, QLabel *&value) {
         auto *row = new QHBoxLayout();
         row->setSpacing(8);
         row->addWidget(label(name, "MetricDetail", snapshot), 1);
-        value = label(QStringLiteral("—"), "SignalValue", snapshot);
+        value = label(QStringLiteral("—"), "MetricValueCompact", snapshot);
         value->setWordWrap(false);
         row->addWidget(value, 0);
         snapshotLayout->addLayout(row);
@@ -208,18 +211,13 @@ void PerformancePage::buildRail(QWidget *parent)
     layout->addWidget(snapshot);
 
     layout->addStretch(1);
-    auto *note = label(QStringLiteral("History keeps a gap when a reading is unavailable."),
-                       "MetricDetail",
-                       parent);
-    note->setWordWrap(true);
-    layout->addWidget(note);
 }
 
 void PerformancePage::buildDetail(QWidget *parent)
 {
     auto *layout = new QVBoxLayout(parent);
-    layout->setContentsMargins(26, 22, 26, 20);
-    layout->setSpacing(4);
+    layout->setContentsMargins(22, 16, 22, 14);
+    layout->setSpacing(3);
 
     auto *top = new QHBoxLayout();
     top->setSpacing(12);
@@ -237,17 +235,17 @@ void PerformancePage::buildDetail(QWidget *parent)
     m_value = label(QStringLiteral("—"), "MetricValue", parent);
     m_value->setWordWrap(false);
     layout->addWidget(m_value);
-    layout->addSpacing(8);
+    layout->addSpacing(4);
 
     m_chart = new HistoryChart(HistoryChart::Scale::Percent, parent);
-    m_chart->setMinimumHeight(230);
+    m_chart->setMinimumHeight(56);
     layout->addWidget(m_chart, 1);
 
     // Only the CPU subsystem shows per-logical-processor detail.
     m_coreSection = new QWidget(parent);
     auto *coreLayout = new QVBoxLayout(m_coreSection);
-    coreLayout->setContentsMargins(0, 10, 0, 0);
-    coreLayout->setSpacing(6);
+    coreLayout->setContentsMargins(0, 6, 0, 0);
+    coreLayout->setSpacing(4);
     coreLayout->addWidget(label(QStringLiteral("Per-logical-processor"), "MetricDetail",
                                m_coreSection));
     m_coreGrid = new CoreGrid(m_coreSection);
@@ -263,7 +261,7 @@ void PerformancePage::buildDetail(QWidget *parent)
     legend->addWidget(m_legendSecondary);
     legend->addStretch();
     layout->addLayout(legend);
-    layout->addSpacing(12);
+    layout->addSpacing(8);
 
     auto *stats = new QHBoxLayout();
     stats->setSpacing(24);
@@ -309,7 +307,7 @@ void PerformancePage::styleRow(Subsystem subsystem)
     border.setAlphaF(selected ? (m_theme.dark ? 0.42 : 0.34) : 0.0);
     row.frame->setStyleSheet(
         QStringLiteral("QFrame#SubsystemRow { background: rgba(%1,%2,%3,%4); "
-                       "border: 1px solid rgba(%5,%6,%7,%8); border-left: 3px solid %9; "
+                       "border: 1px solid rgba(%5,%6,%7,%8); "
                        "border-radius: 7px; } "
                        "QFrame#SubsystemRow:hover { background: rgba(%1,%2,%3,%10); }")
             .arg(tint.red())
@@ -407,7 +405,13 @@ void PerformancePage::refreshRows()
                                bool available) {
         Row &row = m_rows[static_cast<int>(subsystem)];
         row.value->setText(value);
-        row.detail->setText(detail);
+        row.value->setToolTip(value);
+        const int detailWidth = row.detail->width();
+        row.detail->setText(detailWidth > 40
+                                 ? row.detail->fontMetrics().elidedText(
+                                       detail, Qt::ElideRight, detailWidth)
+                                 : detail);
+        row.detail->setToolTip(detail);
         row.value->setStyleSheet(
             QStringLiteral("color: %1;").arg(available ? row.accent.name()
                                                        : m_theme.textMuted.name()));
@@ -429,11 +433,19 @@ void PerformancePage::refreshRows()
 
     const Reading network =
         combineReadings(snapshot.networkDownPerSecond, snapshot.networkUpPerSecond);
+    const auto compactRate = [](double value) {
+        QString text = formatRate(value);
+        text.replace(QStringLiteral(" KiB/s"), QStringLiteral("K"));
+        text.replace(QStringLiteral(" MiB/s"), QStringLiteral("M"));
+        text.replace(QStringLiteral(" GiB/s"), QStringLiteral("G"));
+        text.replace(QStringLiteral(" B/s"), QStringLiteral("B"));
+        return text;
+    };
     setRow(Subsystem::Network,
            network.hasValue()
-               ? QStringLiteral("↓ %1  ↑ %2")
-                     .arg(formatRate(snapshot.networkDownPerSecond.value),
-                          formatRate(snapshot.networkUpPerSecond.value))
+               ? QStringLiteral("↓%1 ↑%2")
+                     .arg(compactRate(snapshot.networkDownPerSecond.value),
+                          compactRate(snapshot.networkUpPerSecond.value))
                : QStringLiteral("—"),
            network.hasValue()
                ? QStringLiteral("Non-loopback traffic")

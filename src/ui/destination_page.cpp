@@ -118,6 +118,8 @@ DestinationPage::DestinationPage(const QString &title,
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->viewport()->setObjectName(QStringLiteral("ScrollViewport"));
     scroll->viewport()->setAutoFillBackground(false);
 

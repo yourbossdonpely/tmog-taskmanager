@@ -19,7 +19,9 @@
 #include "core/settings.h"
 #include "core/version.h"
 #include "ui/history_chart.h"
+#include "ui/nav_delegate.h"
 #include "ui/reading_style.h"
+#include "ui/summary_page.h"
 #include "ui/theme.h"
 
 #include <QCoreApplication>
@@ -2196,6 +2198,84 @@ void testLiveSampler()
     CHECK(afterReset.cpuPercent.state == tmog::Availability::Pending);
 }
 
+void testNavPitchFit()
+{
+    using namespace tmog::ui;
+    const auto total = [](int available, int scale) {
+        const int pitch = navDestinationPitch(available, 15, 5, scale);
+        return 15 * pitch + 5 * navHeaderPitch(pitch, scale);
+    };
+
+    // Reference geometry (UI_SPEC): pitch 54 with 28px group headers.
+    CHECK(navDestinationPitch(1400, 15, 5, 100) == 54);
+    CHECK(navHeaderPitch(54, 100) == 28);
+    CHECK(total(973, 100) <= 973);
+    CHECK(navDestinationPitch(973, 15, 5, 100) == 54);
+
+    // Regression: the fixed 54/28 scheme overflowed a 949px viewport by 1px,
+    // which forced the rail scrollbar at the reference window size.
+    CHECK(total(949, 100) <= 949);
+    CHECK(navDestinationPitch(949, 15, 5, 100) >= 50);
+
+    // Laptop (800px window) and minimum (760px window) heights must fit all
+    // fifteen destinations plus five group headers without scrolling, while
+    // rows stay tall enough for a 20px icon and 16px label.
+    CHECK(total(593, 100) <= 593);
+    CHECK(navDestinationPitch(593, 15, 5, 100) >= 28);
+    CHECK(total(553, 100) <= 553);
+    CHECK(navDestinationPitch(553, 15, 5, 100) >= 26);
+
+    // Scaled text still fits at the reference height.
+    CHECK(total(973, 150) <= 973);
+    CHECK(total(973, 200) <= 973);
+
+    // Degenerate inputs stay safe.
+    CHECK(navDestinationPitch(0, 15, 5, 100) >= 24);
+    CHECK(navDestinationPitch(500, 0, 0, 100) == 54);
+}
+
+void testSummaryBandFit()
+{
+    using namespace tmog::ui;
+    const int weights[4] = {480, 260, 116, 116};
+    const int minimums[4] = {192, 132, 100, 100};
+
+    // Reference 1800x1156: content 1024px (1156 - 94 header - 38 status),
+    // chrome 40px (10/10/10 spacings + 10 bottom margin) leaves 984px and the
+    // bands keep their reference proportions (972px of weights + slack).
+    int assigned[4] = {0, 0, 0, 0};
+    assignBandHeights(984, minimums, weights, assigned);
+    CHECK(assigned[0] + assigned[1] + assigned[2] + assigned[3] == 984);
+    CHECK(assigned[0] >= 470 && assigned[0] <= 490);
+    CHECK(assigned[1] >= 255 && assigned[1] <= 275);
+    CHECK(assigned[2] >= 110 && assigned[2] <= 125);
+    CHECK(assigned[3] >= 110 && assigned[3] <= 125);
+    for (int i = 0; i < 4; ++i) {
+        CHECK(assigned[i] >= minimums[i]);
+    }
+
+    // 1200x800 laptop window: content 668, budget 628. Whole page fits.
+    assignBandHeights(628, minimums, weights, assigned);
+    CHECK(assigned[0] + assigned[1] + assigned[2] + assigned[3] == 628);
+    for (int i = 0; i < 4; ++i) {
+        CHECK(assigned[i] >= minimums[i]);
+    }
+
+    // Minimum window 1200x760: content 628, budget 588, still fits.
+    assignBandHeights(588, minimums, weights, assigned);
+    CHECK(assigned[0] + assigned[1] + assigned[2] + assigned[3] == 588);
+    for (int i = 0; i < 4; ++i) {
+        CHECK(assigned[i] >= minimums[i]);
+    }
+
+    // Below the minimums sum the caller gets the minimums (scroll fallback
+    // engages in the UI instead of clipping), never less.
+    assignBandHeights(300, minimums, weights, assigned);
+    for (int i = 0; i < 4; ++i) {
+        CHECK(assigned[i] == minimums[i]);
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -2247,6 +2327,8 @@ int main(int argc, char **argv)
     testInfBackup();
     testFlightRecorder();
     testTraceExport();
+    testNavPitchFit();
+    testSummaryBandFit();
     testLiveSampler();
 
     if (failures != 0) {

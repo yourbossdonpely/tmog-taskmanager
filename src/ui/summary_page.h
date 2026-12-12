@@ -17,6 +17,62 @@ class QResizeEvent;
 
 namespace tmog::ui {
 
+// Summary band budget: distribute the content height over the four bands
+// (top row, memory, mini row 1, mini row 2) by reference weights, never
+// dropping a band below its minimum. When the budget cannot cover the
+// minimums the bands keep their minimums and the page scroll area engages
+// below the supported window size instead of clipping content.
+inline void assignBandHeights(int budget,
+                              const int minimums[4],
+                              const int weights[4],
+                              int assigned[4])
+{
+    int totalMin = 0;
+    for (int i = 0; i < 4; ++i) {
+        assigned[i] = minimums[i];
+        totalMin += minimums[i];
+    }
+    if (budget <= totalMin) {
+        return;
+    }
+
+    bool fixed[4] = {false, false, false, false};
+    int remaining = budget;
+    int weightSum = 0;
+    for (int i = 0; i < 4; ++i) {
+        weightSum += weights[i];
+    }
+    for (int pass = 0; pass < 4; ++pass) {
+        bool changed = false;
+        for (int index = 0; index < 4; ++index) {
+            if (fixed[index] || weightSum <= 0) {
+                continue;
+            }
+            const int share = remaining * weights[index] / weightSum;
+            if (share <= minimums[index]) {
+                assigned[index] = minimums[index];
+                fixed[index] = true;
+                remaining -= minimums[index];
+                weightSum -= weights[index];
+                changed = true;
+            }
+        }
+        if (!changed) {
+            break;
+        }
+    }
+    for (int index = 0; index < 4; ++index) {
+        if (!fixed[index] && weightSum > 0) {
+            assigned[index] = remaining * weights[index] / weightSum;
+        }
+    }
+    int assignedSum = assigned[0] + assigned[1] + assigned[2] + assigned[3];
+    for (int index = 0; assignedSum < budget; index = (index + 1) % 4) {
+        ++assigned[index];
+        ++assignedSum;
+    }
+}
+
 class ElidedLabel;
 class HistoryChart;
 class PercentBarDelegate;

@@ -1,5 +1,23 @@
 <RCC>
   <qresource prefix="/icons">
     <file alias="app.png">hicolor/256.png</file>
+    <file alias="nav/summary.png">nav/summary.png</file>
+    <file alias="nav/performance.png">nav/performance.png</file>
+    <file alias="nav/processes.png">nav/processes.png</file>
+    <file alias="nav/system-info.png">nav/system-info.png</file>
+    <file alias="nav/app-history.png">nav/app-history.png</file>
+    <file alias="nav/startup-apps.png">nav/startup-apps.png</file>
+    <file alias="nav/users.png">nav/users.png</file>
+    <file alias="nav/services.png">nav/services.png</file>
+    <file alias="nav/power-freq.png">nav/power-freq.png</file>
+    <file alias="nav/flight-recorder.png">nav/flight-recorder.png</file>
+    <file alias="nav/connections.png">nav/connections.png</file>
+    <file alias="nav/installed-apps.png">nav/installed-apps.png</file>
+    <file alias="nav/drivers.png">nav/drivers.png</file>
+    <file alias="nav/deep-space.png">nav/deep-space.png</file>
+    <file alias="nav/benchmarks.png">nav/benchmarks.png</file>
+    <file alias="nav/settings.png">nav/settings.png</file>
+    <file alias="nav/colors.png">nav/colors.png</file>
+    <file alias="nav/menu.png">nav/menu.png</file>
   </qresource>
 </RCC>

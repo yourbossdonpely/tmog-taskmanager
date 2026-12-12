@@ -14,10 +14,10 @@ No upstream source code, artwork, fonts or icons were used. The layout proportio
 | Element | Reference | Implementation |
 | --- | --- | --- |
 | Window / screenshot | 1800 × 1156 | 1800 × 1156 design target; screenshots downscaled to this size |
-| Sidebar | 346 wide, 1 px border | 346 wide, 1 px border |
-| Nav active pill | x 10 → 330, 320 wide, about 54 high | x 10 → 330, 320 wide, 52 high |
+| Sidebar | 346 wide, 1 px border | 262 wide at 100% text (owner-directed narrower rail so the main page is bigger; grows with text scale), 1 px border |
+| Nav active pill | x 10 → 330, 320 wide, about 54 high | full rail width minus insets, gold gradient with a sheen sweeping right-to-left every 2 s (static gold when reduced motion is set) |
 | Nav icon / text | icon at x 36, text at x 74 | icon at x 36, text at x 74 |
-| Nav row pitch | about 56 | 54 (15 destinations fit without scrolling) |
+| Nav row pitch | about 56 | 54 at reference height, shrinking toward a 28 px floor so all 15 destinations and 5 group headers fit the viewport at the 760 px minimum window height; the rail never shows a scrollbar |
 | Page header | 94 high | 94 high |
 | Page icon / title | icon x 384, title x 432, title 36 px | same positions; 36 px title |
 | Content gutters | left 22, right 16 | left 22, right 16 |
@@ -100,6 +100,7 @@ There is no `PRO` divider, no lock icon, and no paid or gated destination. Desti
 - **Own brand and icons.** The TMOG wordmark and the original product's line art are not copied. The `TMOG` wordmark and all 18 line icons are our own drawing.
 - **No exact screenshot redistribution.** The official images are used only as measurement references and are not shipped in the repository.
 - **Expanded rail.** The reference has 11 visible destinations plus a Pro divider. This product exposes 15 free destinations, so the row pitch is 54 instead of 56 and the active pill is 52 high; every item stays visible at the reference window height without scrolling.
+- **Narrower rail, gold selector, PNG icons, unified font.** At the owner's direction the rail is 262 px wide (not the reference 346 px) so the main page is larger and the separator sits close to the labels. The selected destination is a gold pill with a right-to-left sheen animation (2 s cycle; static under reduced motion). Navigation icons are baked multicolored PNGs (grey base + destination accent, generated from this project's own line glyphs into `assets/icons/nav/`; no upstream artwork). The type stack is Inter-first with regular (400) body weight. No colored left-edge bar is drawn on subsystem rows.
 - **Process table later.** The reference's top-process table and per-core CPU grid require providers that are not yet implemented. Those slots display real aggregate data rather than invented rows or cores.
 - **Platform chrome.** macOS gets the native menu; Windows and Linux hide the in-window menu bar and expose the same commands from the header menu button.
 
@@ -113,10 +114,11 @@ were copied; the geometry below is a functional fit budget for our own component
 
 - ASR-1: The rail lists exactly the 15 owner-ordered destinations, all free, with no
   Pro divider, lock, or paid tier.
-- ASR-2: Summary fits the viewport without scrolling at window heights >= 815 px at
-  100% text (reference 1800 x 1156 and laptop 1440 x 900); below that the existing
-  scroll area is the fallback, never clipped content. The memory composition bar
-  adds ~16 px on platforms with a complete taxonomy (macOS, Linux).
+- ASR-2: Summary, Performance, Power and System Information fit the viewport without
+  scrolling at every supported window size (down to the 1200 x 760 minimum) at 100%
+  text; page scrollbars are disabled and band/card minimums are budgeted to fit
+  (unit-tested allocators in `testSummaryBandFit` / `testNavPitchFit`). The memory
+  composition bar adds ~16 px on platforms with a complete taxonomy (macOS, Linux).
 - ASR-3: Window chrome stays native per platform (macOS traffic lights + native menu;
   Windows/Linux host frame + header menu button) while content layout stays uniform.
 - ASR-4: Missing readings render as explicit states with history gaps, never zeros.
@@ -131,13 +133,13 @@ were copied; the geometry below is a functional fit budget for our own component
 | Mini row 2 (Pressure/CPU/Memory) | 116 | 116 | 100 |
 | Gaps + margins | 33 | fixed | 33 |
 
-Measured minimum stack is 661 px without the composition bar (260/140/105/105
-bands + 51 gaps/margins), ~677 px with it; windows >= 815 px tall show the whole
-page. Verified scrollbar-free at 1800x1156 (481/260/116/116), 1440x900
-(329/178/105/105) and 1200x800 (264/143/105/105). Band heights are assigned
-explicitly from the viewport height on every resize (SummaryPage::layoutBands);
-below the threshold the scroll area engages instead of clipping. Charts shrink
-first (minimums 100/100/60); cards never clip text rows.
+Measured minimum stack is ~524 px before gaps/margins (192/132/100/100 band
+minimums, 40 px chrome), so the whole page fits at the 1200 x 760 minimum window.
+Verified scrollbar-free at 1800x1156, 1440x900, 1200x800 and 1200x760 across all
+fifteen destinations (data tables keep their own internal scrollbars where hundreds
+of rows cannot fit, as in the reference). Band heights are assigned explicitly from
+the viewport height on every resize (SummaryPage::layoutBands via the unit-tested
+`assignBandHeights` allocator). Charts shrink first; cards never clip text rows.
 
 ### Destination patterns (functional, our own components)
 

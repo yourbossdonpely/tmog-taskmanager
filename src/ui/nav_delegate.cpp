@@ -4,19 +4,16 @@
 
 #include <QApplication>
 #include <QFontMetrics>
+#include <QLinearGradient>
+#include <QListWidget>
 #include <QPainter>
+#include <QPainterPath>
 #include <QStyleOptionViewItem>
+#include <QTimer>
 
 namespace tmog::ui {
 
 namespace {
-
-QColor mix(const QColor &from, const QColor &to, qreal amount)
-{
-    return QColor::fromRgbF(from.redF() * (1.0 - amount) + to.redF() * amount,
-                            from.greenF() * (1.0 - amount) + to.greenF() * amount,
-                            from.blueF() * (1.0 - amount) + to.blueF() * amount);
-}
 
 int scaled(int base, int percent)
 {
@@ -29,6 +26,36 @@ NavDelegate::NavDelegate(QObject *parent)
     : QStyledItemDelegate(parent)
     , m_theme(themeById(QStringLiteral("dark")))
 {
+    m_animTimer = new QTimer(this);
+    m_animTimer->setInterval(33);
+    connect(m_animTimer, &QTimer::timeout, this, [this]() {
+        m_phase += 33.0 / 2000.0;
+        if (m_phase >= 1.0) {
+            m_phase -= 1.0;
+        }
+        if (auto *view = qobject_cast<QListWidget *>(this->parent())) {
+            if (view->viewport()->isVisible() && m_selectedRect.isValid()) {
+                view->viewport()->update(m_selectedRect.adjusted(-2, -2, 2, 2));
+            }
+        }
+    });
+    m_animTimer->start();
+}
+
+void NavDelegate::setAnimated(bool animated)
+{
+    if (m_animated == animated) {
+        return;
+    }
+    m_animated = animated;
+    if (animated) {
+        m_animTimer->start();
+    } else {
+        m_animTimer->stop();
+        if (auto *view = qobject_cast<QListWidget *>(parent())) {
+            view->viewport()->update();
+        }
+    }
 }
 
 void NavDelegate::setTheme(const ThemeTokens &theme, int textScalePercent)
@@ -40,7 +67,10 @@ void NavDelegate::setTheme(const ThemeTokens &theme, int textScalePercent)
 QSize NavDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     const int type = index.data(TypeRole).toInt();
-    const int height = type == Header ? scaled(28, m_textScale) : scaled(54, m_textScale);
+    const int fitted = type == Header ? m_headerPitch : m_destinationPitch;
+    const int height = fitted > 0 ? fitted
+                                  : (type == Header ? scaled(28, m_textScale)
+                                                    : scaled(54, m_textScale));
     return {option.rect.width(), height};
 }
 
@@ -88,9 +118,31 @@ void NavDelegate::paint(QPainter *painter,
     const QRectF row = QRectF(option.rect).adjusted(10.0, 1.0, -16.0, -1.0);
     const qreal radius = 8.0;
     if (selected) {
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(mix(m_theme.panel, m_theme.accent, m_theme.dark ? 0.24 : 0.18));
-        painter->drawRoundedRect(row, radius, radius);
+        // Gold selector with a sheen sweeping right to left every 2 seconds.
+        m_selectedRect = row.toRect();
+        QPainterPath pill;
+        pill.addRoundedRect(row, radius, radius);
+        QLinearGradient gold(row.left(), 0.0, row.right(), 0.0);
+        gold.setColorAt(0.0, QColor("#a87f24"));
+        gold.setColorAt(0.38, QColor("#dcb34a"));
+        gold.setColorAt(0.62, QColor("#f2d67c"));
+        gold.setColorAt(1.0, QColor("#9a741f"));
+        painter->fillPath(pill, gold);
+        if (m_animated) {
+            const qreal band = row.width() * 0.45;
+            const qreal center = row.right() + band * 0.5 - m_phase * (row.width() + band);
+            QLinearGradient sheen(center - band * 0.5, 0.0, center + band * 0.5, 0.0);
+            sheen.setColorAt(0.0, QColor(255, 255, 255, 0));
+            sheen.setColorAt(0.5, QColor(255, 248, 220, 110));
+            sheen.setColorAt(1.0, QColor(255, 255, 255, 0));
+            painter->save();
+            painter->setClipPath(pill);
+            painter->fillRect(row, sheen);
+            painter->restore();
+        }
+        painter->setPen(QPen(QColor("#7a5c18"), 1.0));
+        painter->setBrush(Qt::NoBrush);
+        painter->strokePath(pill, QPen(QColor("#7a5c18"), 1.0));
     } else if (hovered) {
         QColor hover = m_theme.text;
         hover.setAlpha(m_theme.dark ? 16 : 10);
@@ -99,17 +151,24 @@ void NavDelegate::paint(QPainter *painter,
         painter->drawRoundedRect(row, radius, radius);
     }
 
-    const QColor foreground = selected || hovered ? m_theme.text : m_theme.textMuted;
+    const QColor foreground = selected ? QColor("#241a04")
+                                       : (hovered ? m_theme.text : m_theme.textMuted);
     const qreal iconSize = 20.0;
     const QRectF iconRect(row.left() + 26.0,
                           row.center().y() - iconSize / 2.0,
                           iconSize,
                           iconSize);
-    drawLineIcon(*painter,
-                 index.data(IconRole).toString(),
-                 iconRect,
-                 selected ? m_theme.text : (hovered ? m_theme.text : m_theme.textMuted),
-                 1.45);
+    const QPixmap iconPixmap = colorIconPixmap(index.data(IconRole).toString());
+    if (!iconPixmap.isNull()) {
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter->drawPixmap(iconRect.toRect(), iconPixmap);
+    } else {
+        drawLineIcon(*painter,
+                     index.data(IconRole).toString(),
+                     iconRect,
+                     selected ? m_theme.text : (hovered ? m_theme.text : m_theme.textMuted),
+                     1.45);
+    }
 
     QFont font = QApplication::font();
     font.setPixelSize(scaled(16, m_textScale));

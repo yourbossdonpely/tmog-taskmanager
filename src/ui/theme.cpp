@@ -149,9 +149,9 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     QString sheet = QStringLiteral(R"(
         QWidget {
             color: @text;
-            font-family: "Segoe UI Variable", "SF Pro Text", "Inter", "Segoe UI", "Helvetica Neue", sans-serif;
+            font-family: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @bodypx;
-            font-weight: 500;
+            font-weight: 400;
         }
         QTreeWidget::item {
             font-weight: 400;
@@ -206,7 +206,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #BrandMark {
             color: @accent;
-            font-family: "SF Mono", "Cascadia Mono", "IBM Plex Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @brandpx;
             font-weight: 700;
         }
@@ -264,13 +264,13 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #PageTitle {
             color: @text;
-            font-family: "Segoe UI Variable Display", "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+            font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @headingpx;
             font-weight: 400;
         }
         #DetailTitle {
             color: @text;
-            font-family: "Segoe UI Variable Display", "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+            font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @detailheadingpx;
             font-weight: 500;
         }
@@ -283,7 +283,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             border: 1px solid @line;
             border-radius: 9px;
             color: @textMuted;
-            font-family: "SF Mono", "Cascadia Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             padding: 4px 9px;
         }
@@ -303,7 +303,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             border-radius: 7px;
         }
         #ModuleBadge {
-            font-family: "SF Mono", "Cascadia Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             font-weight: 600;
         }
@@ -336,19 +336,19 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #SignalValue {
             color: @text;
-            font-family: "SF Mono", "Cascadia Mono", "IBM Plex Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @subheadingpx;
             font-weight: 600;
         }
         #MetricValue {
             color: @text;
-            font-family: "SF Mono", "Cascadia Mono", "IBM Plex Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @metricpx;
             font-weight: 500;
         }
         #MetricValueCompact {
             color: @text;
-            font-family: "SF Mono", "Cascadia Mono", "IBM Plex Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @compactpx;
             font-weight: 500;
         }
@@ -357,7 +357,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             font-size: @smallpx;
         }
         #MetricState {
-            font-family: "SF Mono", "Cascadia Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             font-weight: 600;
         }
@@ -393,7 +393,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         #StatusText {
             color: @textMuted;
-            font-family: "SF Mono", "Cascadia Mono", "Consolas", monospace;
+            font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @smallpx;
         }
         QLineEdit, QComboBox {

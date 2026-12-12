@@ -76,6 +76,9 @@ ProcessesPage::ProcessesPage(QWidget *parent)
     for (int column = 1; column < 5; ++column) {
         m_tree->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
+    for (int column = 1; column < 5; ++column) {
+        m_tree->headerItem()->setTextAlignment(column, Qt::AlignRight | Qt::AlignVCenter);
+    }
     m_tree->header()->setSortIndicatorShown(true);
     m_tree->header()->setSectionsClickable(true);
     m_tree->setUniformRowHeights(true);
@@ -92,15 +95,21 @@ ProcessesPage::ProcessesPage(QWidget *parent)
 
     auto *detail = new QFrame(this);
     detail->setObjectName(QStringLiteral("Card"));
-    detail->setMinimumHeight(170);
+    detail->setMinimumHeight(0);
+    detail->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto *detailOuter = new QVBoxLayout(detail);
     detailOuter->setContentsMargins(18, 12, 18, 12);
     detailOuter->setSpacing(8);
     m_detailTitle = new QLabel(QStringLiteral("No process selected"), detail);
     m_detailTitle->setObjectName(QStringLiteral("CardTitle"));
     detailOuter->addWidget(m_detailTitle);
-    auto *columns = new QHBoxLayout();
+    // The detail body collapses when nothing is selected so the table keeps
+    // the space; it expands to fit its content on selection.
+    auto *body = new QWidget(detail);
+    auto *columns = new QHBoxLayout(body);
+    columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(24);
+    m_detailBody = body;
     const auto group = [&](const QString &title) {
         auto *box = new QVBoxLayout();
         box->setSpacing(4);
@@ -134,7 +143,8 @@ ProcessesPage::ProcessesPage(QWidget *parent)
     QFormLayout *memory = group(QStringLiteral("MEMORY"));
     m_detailMemory = new QLabel(detail);
     memory->addRow(QStringLiteral("Working set"), m_detailMemory);
-    detailOuter->addLayout(columns);
+    detailOuter->addWidget(body);
+    body->setVisible(false);
     outer->addWidget(detail);
 
     connect(m_view,
@@ -187,8 +197,10 @@ void ProcessesPage::rebuildTree()
     m_tree->clear();
     QHash<quint32, QTreeWidgetItem *> byPid;
     QHash<quint32, quint32> parentOf;
+    const int rowHeight = m_tree->fontMetrics().height() + 10;
     for (const ProcessInfo &process : m_snapshot.processes) {
         auto *item = new ProcessRowItem();
+        item->setSizeHint(0, QSize(0, rowHeight));
         item->setText(0, process.name);
         item->setData(0, Qt::UserRole, process.pid);
         item->setText(1, QString::number(process.pid));
@@ -291,6 +303,9 @@ void ProcessesPage::refreshDetail()
 {
     const ProcessInfo *found = selectedProcess();
     if (!found) {
+        if (m_detailBody) {
+            m_detailBody->setVisible(false);
+        }
         m_detailTitle->setText(QStringLiteral("No process selected"));
         m_detailPid->setText(QStringLiteral("—"));
         m_detailParent->setText(QStringLiteral("—"));
@@ -301,6 +316,9 @@ void ProcessesPage::refreshDetail()
         m_detailCpuTime->setText(QStringLiteral("—"));
         m_detailMemory->setText(QStringLiteral("—"));
         return;
+    }
+    if (m_detailBody) {
+        m_detailBody->setVisible(true);
     }
     m_detailTitle->setText(QStringLiteral("%1 (%2)").arg(found->name).arg(found->pid));
     m_detailPid->setText(QString::number(found->pid));

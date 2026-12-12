@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QScrollArea>
@@ -60,11 +61,14 @@ PowerPage::PowerPage(QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(scroll);
 
     auto *content = new QWidget(scroll);
     scroll->setWidget(content);
-    auto *layout = new QVBoxLayout(content);
+    // Two columns so the whole page fits one screen: power on the left,
+    // frequency and battery stacked on the right.
+    auto *layout = new QHBoxLayout(content);
     layout->setContentsMargins(22, 0, 16, 18);
     layout->setSpacing(12);
 
@@ -89,22 +93,29 @@ PowerPage::PowerPage(QWidget *parent)
     powerLayout->addWidget(m_powerDetail);
 
     m_powerChart = new HistoryChart(HistoryChart::Scale::Watts, powerCard);
-    m_powerChart->setMinimumHeight(170);
+    m_powerChart->setMinimumHeight(120);
     powerLayout->addWidget(m_powerChart);
 
-    auto *domains = new QFormLayout();
+    auto *domains = new QGridLayout();
     domains->setHorizontalSpacing(12);
     domains->setVerticalSpacing(4);
     m_domainCpu = new QLabel(powerCard);
-    domains->addRow(QStringLiteral("CPU"), m_domainCpu);
     m_domainGpu = new QLabel(powerCard);
-    domains->addRow(QStringLiteral("GPU"), m_domainGpu);
     m_domainAne = new QLabel(powerCard);
-    domains->addRow(QStringLiteral("Neural engine"), m_domainAne);
     m_domainFlow = new QLabel(powerCard);
-    domains->addRow(QStringLiteral("Battery flow"), m_domainFlow);
+    domains->addWidget(label(QStringLiteral("CPU"), "MetricDetail", powerCard), 0, 0);
+    domains->addWidget(m_domainCpu, 0, 1);
+    domains->addWidget(label(QStringLiteral("GPU"), "MetricDetail", powerCard), 0, 2);
+    domains->addWidget(m_domainGpu, 0, 3);
+    domains->addWidget(label(QStringLiteral("Neural engine"), "MetricDetail", powerCard), 1, 0);
+    domains->addWidget(m_domainAne, 1, 1);
+    domains->addWidget(label(QStringLiteral("Battery flow"), "MetricDetail", powerCard), 1, 2);
+    domains->addWidget(m_domainFlow, 1, 3);
     powerLayout->addLayout(domains);
-    layout->addWidget(powerCard);
+    layout->addWidget(powerCard, 3);
+
+    auto *rightColumn = new QVBoxLayout();
+    rightColumn->setSpacing(12);
 
     QVBoxLayout *freqLayout = nullptr;
     auto *freqCard = card(content, &freqLayout);
@@ -127,12 +138,12 @@ PowerPage::PowerPage(QWidget *parent)
     freqLayout->addWidget(m_freqDetail);
 
     m_freqChart = new HistoryChart(HistoryChart::Scale::Frequency, freqCard);
-    m_freqChart->setMinimumHeight(150);
+    m_freqChart->setMinimumHeight(110);
     freqLayout->addWidget(m_freqChart);
 
     m_freqRows = label(QStringLiteral("—"), "MetricDetail", freqCard);
     freqLayout->addWidget(m_freqRows);
-    layout->addWidget(freqCard);
+    rightColumn->addWidget(freqCard, 1);
 
     QVBoxLayout *batteryLayout = nullptr;
     auto *batteryCard = card(content, &batteryLayout);
@@ -153,8 +164,8 @@ PowerPage::PowerPage(QWidget *parent)
 
     m_batteryRows = label(QStringLiteral("—"), "MetricDetail", batteryCard);
     batteryLayout->addWidget(m_batteryRows);
-    layout->addWidget(batteryCard);
-    layout->addStretch(1);
+    rightColumn->addWidget(batteryCard, 0);
+    layout->addLayout(rightColumn, 2);
 }
 
 void PowerPage::apply(const MetricsSnapshot &snapshot)

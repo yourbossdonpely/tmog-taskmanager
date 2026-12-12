@@ -9,6 +9,7 @@
 
 class QAction;
 class QActionGroup;
+class QResizeEvent;
 class QLabel;
 class QListWidget;
 class QMenu;
@@ -65,7 +66,11 @@ public:
     QWidget *currentPageWidget() const;
     void showDestinationForVerification(int index);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
+    void fitNavigation();
     void buildDestinations();
     void buildSidebar();
     void buildPageHeader();
@@ -120,6 +125,8 @@ private:
     QTimer *m_sampleTimer = nullptr;
     QString m_themeId;
     int m_textScale = 100;
+    int m_navPitch = -1;
+    int m_navHeaderPitch = -1;
     int m_refreshMs = 1000;
     bool m_hasSnapshot = false;
 };

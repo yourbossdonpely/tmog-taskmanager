@@ -69,6 +69,11 @@ QSize HistoryChart::sizeHint() const
     return {420, 170};
 }
 
+QSize HistoryChart::minimumSizeHint() const
+{
+    return {0, minimumHeight()};
+}
+
 void HistoryChart::recomputeMaximum()
 {
     if (m_scale == Scale::Percent) {
@@ -151,7 +156,8 @@ void HistoryChart::paintEvent(QPaintEvent *)
     QColor grid = m_gridColor;
     grid.setAlpha(120);
 
-    constexpr int divisions = 4;
+    // Keep axis labels from overlapping when the plot is short.
+    const int divisions = qBound(1, static_cast<int>(plot.height() / 26.0), 4);
     painter.setPen(QPen(grid, 1.0));
     for (int index = 0; index <= divisions; ++index) {
         const double fraction = static_cast<double>(index) / divisions;
@@ -227,6 +233,10 @@ void HistoryChart::paintEvent(QPaintEvent *)
                 painter.drawPath(path);
                 painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 painter.drawPath(path);
+            } else {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(color);
+                painter.drawEllipse(run.first(), 2.6, 2.6);
             }
             run.clear();
         };

@@ -44,6 +44,7 @@ private:
     QTreeWidget *m_tree = nullptr;
     PercentBarDelegate *m_cpuDelegate = nullptr;
 
+    QWidget *m_detailBody = nullptr;
     QLabel *m_detailTitle = nullptr;
     QLabel *m_detailPid = nullptr;
     QLabel *m_detailParent = nullptr;

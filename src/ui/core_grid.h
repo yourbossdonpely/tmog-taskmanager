@@ -30,6 +30,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     struct Track
@@ -42,10 +43,13 @@ private:
     };
 
     static constexpr int kHistoryLimit = 60;
-    static constexpr int kColumns = 6;
+
+    void refit();
 
     QVector<Track> m_tracks;
     ThemeTokens m_theme;
+    int m_columns = 6;
+    int m_cellHeight = 40;
 };
 
 } // namespace tmog::ui

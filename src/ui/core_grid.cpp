@@ -2,6 +2,7 @@
 
 #include <QFontMetrics>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QPainterPath>
 
 #include <algorithm>
@@ -12,9 +13,17 @@ namespace tmog::ui {
 
 namespace {
 
-constexpr int kCellHeight = 46;
-constexpr int kCellGap = 8;
-constexpr int kSparkHeight = 15;
+constexpr int kCellGap = 6;
+
+int columnsForWidth(int width)
+{
+    return width >= 520 ? 6 : 4;
+}
+
+int cellHeightForColumns(int columns)
+{
+    return columns >= 6 ? 40 : 32;
+}
 
 double gap()
 {
@@ -33,8 +42,24 @@ CoreGrid::CoreGrid(QWidget *parent)
     : QWidget(parent)
     , m_theme(themeById(QStringLiteral("dark")))
 {
-    setMinimumHeight(kCellHeight);
+    setMinimumHeight(cellHeightForColumns(m_columns));
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+}
+
+void CoreGrid::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    refit();
+}
+
+void CoreGrid::refit()
+{
+    m_columns = columnsForWidth(width());
+    m_cellHeight = cellHeightForColumns(m_columns);
+    const int rows = m_tracks.isEmpty()
+        ? 1
+        : (m_tracks.size() + m_columns - 1) / m_columns;
+    setMinimumHeight(rows * m_cellHeight + (rows - 1) * kCellGap);
 }
 
 void CoreGrid::setTheme(const ThemeTokens &theme)
@@ -62,17 +87,14 @@ void CoreGrid::setCores(const QVector<CoreLoad> &cores, const ThemeTokens &theme
             track.history.remove(0, track.history.size() - kHistoryLimit);
         }
     }
-    const int rows = m_tracks.isEmpty()
-        ? 1
-        : (m_tracks.size() + kColumns - 1) / kColumns;
-    setMinimumHeight(rows * kCellHeight + (rows - 1) * kCellGap);
+    refit();
     update();
 }
 
 QSize CoreGrid::sizeHint() const
 {
-    const int rows = m_tracks.isEmpty() ? 1 : (m_tracks.size() + kColumns - 1) / kColumns;
-    return QSize(560, rows * kCellHeight + (rows - 1) * kCellGap);
+    const int rows = m_tracks.isEmpty() ? 1 : (m_tracks.size() + m_columns - 1) / m_columns;
+    return QSize(560, rows * m_cellHeight + (rows - 1) * kCellGap);
 }
 
 void CoreGrid::paintEvent(QPaintEvent *event)
@@ -88,7 +110,7 @@ void CoreGrid::paintEvent(QPaintEvent *event)
         return;
     }
 
-    const int columns = std::min<int>(kColumns, m_tracks.size());
+    const int columns = std::min(m_columns, static_cast<int>(m_tracks.size()));
     const double cellWidth =
         (width() - (columns - 1) * kCellGap) / static_cast<double>(columns);
 
@@ -103,9 +125,9 @@ void CoreGrid::paintEvent(QPaintEvent *event)
         const int column = index % columns;
         const int row = index / columns;
         const QRectF cell(column * (cellWidth + kCellGap),
-                          row * (kCellHeight + kCellGap),
+                          row * (m_cellHeight + kCellGap),
                           cellWidth,
-                          kCellHeight);
+                          m_cellHeight);
 
         painter.setPen(Qt::NoPen);
         painter.setBrush(withAlpha(m_theme.panelRaised, m_theme.dark ? 0.5 : 0.65));
@@ -128,10 +150,11 @@ void CoreGrid::paintEvent(QPaintEvent *event)
         painter.drawText(cell.adjusted(9, 4, -9, 0), Qt::AlignRight | Qt::AlignTop, value);
 
         // Sparkline: the recent history for this core, gaps left blank.
+        const int sparkHeight = m_cellHeight >= 40 ? 12 : 9;
         const QRectF spark(cell.left() + 9,
-                           cell.bottom() - kSparkHeight - 7,
+                           cell.bottom() - sparkHeight - 7,
                            cell.width() - 18,
-                           kSparkHeight);
+                           sparkHeight);
         if (spark.width() > 4) {
             painter.setPen(QPen(withAlpha(accent, 0.9), 1.4));
             QPainterPath path;
