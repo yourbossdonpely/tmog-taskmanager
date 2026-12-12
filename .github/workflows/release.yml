@@ -316,7 +316,7 @@ jobs:
               "tag": tag,
               "channel": "prerelease",
               "published_at": os.popen("date -u +%Y-%m-%dT%H:%M:%SZ").read().strip(),
-              "notes": "The app does not yet auto-update; this signed manifest is the future updater feed.",
+              "notes": "In-app updater: checks this manifest, downloads the platform asset, verifies its SHA-256, and installs (silent setup on Windows).",
               "assets": assets,
           }
           with open("dist/latest.json", "w", encoding="utf-8") as handle:

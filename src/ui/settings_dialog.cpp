@@ -2,6 +2,7 @@
 
 #include "ui/theme.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -10,7 +11,10 @@
 
 namespace tmog::ui {
 
-SettingsDialog::SettingsDialog(const QString &themeId, int textScalePercent, QWidget *parent)
+SettingsDialog::SettingsDialog(const QString &themeId,
+                               int textScalePercent,
+                               bool autoCheck,
+                               QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle(QStringLiteral("Settings"));
@@ -48,6 +52,10 @@ SettingsDialog::SettingsDialog(const QString &themeId, int textScalePercent, QWi
 
     layout->addLayout(form);
 
+    m_autoCheck = new QCheckBox(QStringLiteral("Check for updates automatically"), this);
+    m_autoCheck->setChecked(autoCheck);
+    layout->addWidget(m_autoCheck);
+
     auto *note = new QLabel(
         QStringLiteral("Theme and text size are stored locally and applied immediately."),
         this);
@@ -64,12 +72,17 @@ SettingsDialog::SettingsDialog(const QString &themeId, int textScalePercent, QWi
 QString SettingsDialog::selectedTheme() const
 {
     const int index = m_theme->currentIndex();
-    return themeIds().value(index, QStringLiteral("gold"));
+    return themeIds().value(index, QStringLiteral("glass"));
 }
 
 int SettingsDialog::selectedTextScale() const
 {
     return m_scale->currentData().toInt();
+}
+
+bool SettingsDialog::selectedAutoCheck() const
+{
+    return m_autoCheck->isChecked();
 }
 
 } // namespace tmog::ui

@@ -9,7 +9,10 @@
 
 class QAction;
 class QActionGroup;
+#include "core/updater.h"
+
 class QCloseEvent;
+class QNetworkAccessManager;
 class QPaintEvent;
 class QResizeEvent;
 class QLabel;
@@ -91,6 +94,10 @@ private:
     void openPalette();
     void openSettings();
     void showAbout();
+    void checkForUpdates(bool manual);
+    void offerUpdate(const tmog::UpdateManifest &manifest);
+    void downloadUpdate(const tmog::UpdateAsset &asset);
+    void installDownloadedUpdate(const QString &path, const tmog::UpdateAsset &asset);
     void applyAppearance(const QString &themeId, int textScalePercent);
     void updateThemeChecks();
 
@@ -133,6 +140,8 @@ private:
     int m_navPitch = -1;
     int m_navHeaderPitch = -1;
     bool m_edgeCursor = false;
+    QNetworkAccessManager *m_network = nullptr;
+    bool m_updateBusy = false;
     int m_refreshMs = 1000;
     bool m_hasSnapshot = false;
 };

@@ -43,7 +43,19 @@
 #include <QPoint>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QCryptographicHash>
 #include <QCloseEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcess>
+#include <QProgressDialog>
+#include <QStandardPaths>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -140,6 +152,11 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
     const QString savedGeometry = m_settings.getString(QStringLiteral("window/geometry"));
     if (!savedGeometry.isEmpty()) {
         restoreGeometry(QByteArray::fromBase64(savedGeometry.toLatin1()));
+    }
+
+    m_network = new QNetworkAccessManager(this);
+    if (m_settings.getBool(QStringLiteral("updates/auto_check"), true)) {
+        QTimer::singleShot(4000, this, [this]() { checkForUpdates(false); });
     }
 }
 
@@ -513,6 +530,9 @@ void MainWindow::buildMenus()
     auto *appMenu = menuBar()->addMenu(QStringLiteral("&TaskManagerOG"));
     addMenuAction(appMenu, QStringLiteral("About TaskManagerOG by Don PELY"), {}, this, &MainWindow::showAbout);
     addMenuAction(appMenu, QStringLiteral("Settings…"), QKeySequence::Preferences, this, &MainWindow::openSettings);
+    addMenuAction(appMenu, QStringLiteral("Check for Updates…"), {}, this, [this]() {
+        checkForUpdates(true);
+    });
     appMenu->addSeparator();
     addMenuAction(appMenu, QStringLiteral("Quit"), QKeySequence::Quit, qApp, &QApplication::quit);
 
@@ -751,10 +771,270 @@ void MainWindow::openPalette()
 
 void MainWindow::openSettings()
 {
-    SettingsDialog dialog(m_themeId, m_textScale, this);
+    SettingsDialog dialog(m_themeId,
+                          m_textScale,
+                          m_settings.getBool(QStringLiteral("updates/auto_check"), true),
+                          this);
     if (dialog.exec() == QDialog::Accepted) {
+        m_settings.set(QStringLiteral("updates/auto_check"), dialog.selectedAutoCheck());
+        m_settings.save();
         applyAppearance(dialog.selectedTheme(), dialog.selectedTextScale());
     }
+}
+
+void MainWindow::checkForUpdates(bool manual)
+{
+    if (m_updateBusy) {
+        if (manual) {
+            QMessageBox::information(this,
+                                     QStringLiteral("Updates"),
+                                     QStringLiteral("An update check is already running."));
+        }
+        return;
+    }
+    if (m_network == nullptr) {
+        return;
+    }
+    m_updateBusy = true;
+    QNetworkRequest request{QUrl(QStringLiteral(
+        "https://api.github.com/repos/yourbossdonpely/tmog-taskmanager/releases?per_page=10"))};
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("TaskManagerOG-Updater"));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    QNetworkReply *reply = m_network->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, manual]() {
+        reply->deleteLater();
+        m_updateBusy = false;
+        if (reply->error() != QNetworkReply::NoError) {
+            if (manual) {
+                QMessageBox::warning(
+                    this,
+                    QStringLiteral("Update check failed"),
+                    QStringLiteral("Couldn't check for updates.\n%1").arg(reply->errorString()));
+            }
+            return;
+        }
+        const QJsonDocument document = QJsonDocument::fromJson(reply->readAll());
+        if (!document.isArray()) {
+            if (manual) {
+                QMessageBox::warning(this,
+                                     QStringLiteral("Update check failed"),
+                                     QStringLiteral("The release list was malformed."));
+            }
+            return;
+        }
+        QString bestTag;
+        QString manifestUrl;
+        for (const QJsonValue &value : document.array()) {
+            const QJsonObject release = value.toObject();
+            const QString tag = release.value(QStringLiteral("tag_name")).toString();
+            if (tag.isEmpty() || compareVersions(tag, tmog::version()) <= 0) {
+                continue;
+            }
+            if (!bestTag.isEmpty() && compareVersions(tag, bestTag) <= 0) {
+                continue;
+            }
+            QString found;
+            for (const QJsonValue &assetValue :
+                 release.value(QStringLiteral("assets")).toArray()) {
+                const QJsonObject asset = assetValue.toObject();
+                if (asset.value(QStringLiteral("name")).toString()
+                    == QStringLiteral("latest.json")) {
+                    found = asset.value(QStringLiteral("browser_download_url")).toString();
+                }
+            }
+            if (!found.isEmpty()) {
+                bestTag = tag;
+                manifestUrl = found;
+            }
+        }
+        if (bestTag.isEmpty()) {
+            if (manual) {
+                QMessageBox::information(
+                    this,
+                    QStringLiteral("Updates"),
+                    QStringLiteral("You're up to date (v%1).").arg(tmog::version()));
+            }
+            return;
+        }
+        m_updateBusy = true;
+        QNetworkRequest manifestRequest{QUrl(manifestUrl)};
+        manifestRequest.setHeader(QNetworkRequest::UserAgentHeader,
+                                  QStringLiteral("TaskManagerOG-Updater"));
+        QNetworkReply *manifestReply = m_network->get(manifestRequest);
+        connect(manifestReply, &QNetworkReply::finished, this, [this, manifestReply, manual]() {
+            manifestReply->deleteLater();
+            m_updateBusy = false;
+            if (manifestReply->error() != QNetworkReply::NoError) {
+                if (manual) {
+                    QMessageBox::warning(this,
+                                         QStringLiteral("Update check failed"),
+                                         manifestReply->errorString());
+                }
+                return;
+            }
+            const auto manifest = parseUpdateManifest(manifestReply->readAll());
+            if (!manifest.has_value()
+                || compareVersions(manifest->version, tmog::version()) <= 0) {
+                if (manual) {
+                    QMessageBox::information(
+                        this,
+                        QStringLiteral("Updates"),
+                        QStringLiteral("You're up to date (v%1).").arg(tmog::version()));
+                }
+                return;
+            }
+            offerUpdate(*manifest);
+        });
+    });
+}
+
+void MainWindow::offerUpdate(const tmog::UpdateManifest &manifest)
+{
+    const auto asset = chooseUpdateAsset(manifest, updatePlatformKey());
+    QMessageBox box(this);
+    box.setWindowTitle(QStringLiteral("Update available"));
+    box.setText(QStringLiteral("Version %1 is available. You have %2.")
+                    .arg(manifest.version, tmog::version()));
+    box.setInformativeText(asset.has_value()
+                               ? QStringLiteral("Download %1 (%2)? Its SHA-256 checksum from the release manifest is verified before anything installs.")
+                                     .arg(asset->name, tmog::formatBytes(static_cast<quint64>(asset->size)))
+                               : QStringLiteral("No downloadable asset for this platform in this release."));
+    auto *downloadButton = box.addButton(asset.has_value() ? QStringLiteral("Download & install")
+                                                           : QStringLiteral("View releases"),
+                                         QMessageBox::AcceptRole);
+    box.addButton(QStringLiteral("Later"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != downloadButton) {
+        return;
+    }
+    if (asset.has_value()) {
+        downloadUpdate(*asset);
+    } else {
+        QDesktopServices::openUrl(
+            QUrl(QStringLiteral("https://github.com/yourbossdonpely/tmog-taskmanager/releases/tag/")
+                 + manifest.tag));
+    }
+}
+
+void MainWindow::downloadUpdate(const tmog::UpdateAsset &asset)
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QLatin1Char('/') + asset.name;
+    QFile::remove(path);
+    auto *progress = new QProgressDialog(QStringLiteral("Downloading %1…").arg(asset.name),
+                                         QStringLiteral("Cancel"), 0, 100, this);
+    progress->setWindowTitle(QStringLiteral("Update"));
+    progress->setMinimumDuration(0);
+    QNetworkRequest request{QUrl(asset.url)};
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("TaskManagerOG-Updater"));
+    QNetworkReply *reply = m_network->get(request);
+    connect(progress, &QProgressDialog::canceled, this, [reply, path]() {
+        reply->abort();
+        QFile::remove(path);
+    });
+    connect(reply, &QNetworkReply::downloadProgress, this,
+            [progress](qint64 received, qint64 total) {
+                if (total > 0) {
+                    progress->setMaximum(100);
+                    progress->setValue(static_cast<int>(received * 100 / total));
+                }
+            });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, progress, path, asset]() {
+        progress->deleteLater();
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            QFile::remove(path);
+            QMessageBox::warning(this,
+                                 QStringLiteral("Update download failed"),
+                                 reply->errorString());
+            return;
+        }
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            QMessageBox::warning(this,
+                                 QStringLiteral("Update download failed"),
+                                 QStringLiteral("The downloaded file could not be read back."));
+            return;
+        }
+        const QString digest =
+            QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256)
+                                    .toHex());
+        file.close();
+        if (digest.compare(asset.sha256, Qt::CaseInsensitive) != 0) {
+            QFile::remove(path);
+            QMessageBox::warning(
+                this,
+                QStringLiteral("Update verification failed"),
+                QStringLiteral("The downloaded file's checksum doesn't match the release manifest. Nothing was installed."));
+            return;
+        }
+        installDownloadedUpdate(path, asset);
+    });
+    reply->setParent(progress);
+    connect(reply, &QNetworkReply::errorOccurred, [progress](QNetworkReply::NetworkError) {
+        progress->setValue(progress->maximum());
+    });
+    // Save the body to disk as it arrives instead of buffering the installer.
+    connect(reply, &QNetworkReply::readyRead, [reply, path]() {
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+            file.write(reply->readAll());
+        }
+    });
+}
+
+void MainWindow::installDownloadedUpdate(const QString &path, const tmog::UpdateAsset &asset)
+{
+#ifdef Q_OS_WIN
+    if (asset.name.endsWith(QStringLiteral(".exe"))) {
+        QProcess::startDetached(path, {QStringLiteral("/VERYSILENT"),
+                                       QStringLiteral("/SUPPRESSMSGBOXES"),
+                                       QStringLiteral("/NORESTART")});
+        QTimer::singleShot(800, qApp, &QApplication::quit);
+        return;
+    }
+    if (asset.name.endsWith(QStringLiteral(".msi"))) {
+        QProcess::startDetached(QStringLiteral("msiexec"),
+                                {QStringLiteral("/i"), path, QStringLiteral("/passive")});
+        QTimer::singleShot(800, qApp, &QApplication::quit);
+        return;
+    }
+#endif
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    const QString selfImage = qEnvironmentVariable("APPIMAGE");
+    if (asset.name.endsWith(QStringLiteral(".AppImage")) && !selfImage.isEmpty()) {
+        const QString staged = selfImage + QStringLiteral(".new");
+        QFile::remove(staged);
+        if (QFile::copy(path, staged)) {
+            QFile::setPermissions(staged, QFileInfo(path).permissions());
+            if (QFile::remove(selfImage) && QFile::rename(staged, selfImage)) {
+                QMessageBox::information(
+                    this,
+                    QStringLiteral("Update installed"),
+                    QStringLiteral("The AppImage was replaced in place. Restart the app to finish updating."));
+                return;
+            }
+        }
+    }
+#endif
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+#if defined(Q_OS_MACOS)
+    QMessageBox::information(
+        this,
+        QStringLiteral("Update downloaded"),
+        QStringLiteral("Open the DMG and drag TaskManagerOG to Applications, then relaunch the app."));
+#elif defined(Q_OS_WIN)
+    QMessageBox::information(
+        this,
+        QStringLiteral("Update downloaded"),
+        QStringLiteral("The portable archive was downloaded and opened. Extract it and run the new build."));
+#else
+    QMessageBox::information(
+        this,
+        QStringLiteral("Update downloaded"),
+        QStringLiteral("The package was downloaded and opened. Finish installing with your package manager, then relaunch."));
+#endif
 }
 
 void MainWindow::showAbout()

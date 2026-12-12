@@ -18,6 +18,7 @@ constexpr auto kStartDestination = "navigation/start_destination";
 constexpr auto kLastDestination = "navigation/last_destination";
 constexpr auto kNavCollapsed = "navigation/collapsed";
 constexpr auto kReducedMotion = "appearance/reduced_motion";
+constexpr auto kAutoCheck = "updates/auto_check";
 } // namespace
 
 Settings::Settings(QString filePath)
@@ -57,6 +58,7 @@ void Settings::setDefaults()
     m_values.insert(QString::fromLatin1(kLastDestination), QStringLiteral("summary"));
     m_values.insert(QString::fromLatin1(kNavCollapsed), false);
     m_values.insert(QString::fromLatin1(kReducedMotion), false);
+    m_values.insert(QString::fromLatin1(kAutoCheck), true);
 }
 
 bool Settings::load()

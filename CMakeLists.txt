@@ -14,7 +14,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Network)
 qt_standard_project_setup()
 
 add_library(tmog_core STATIC
@@ -42,6 +42,8 @@ add_library(tmog_core STATIC
     src/core/smc.cpp
     src/core/smc.h
     src/core/process_actions.h
+    src/core/updater.cpp
+    src/core/updater.h
     src/core/startup_actions.h
     src/core/startup_common.cpp
 )
@@ -144,7 +146,7 @@ qt_add_executable(TaskManagerOG
 if(WIN32)
     target_sources(TaskManagerOG PRIVATE assets/icons/windows/app.rc)
 endif()
-target_link_libraries(TaskManagerOG PRIVATE tmog_core Qt6::Widgets)
+target_link_libraries(TaskManagerOG PRIVATE tmog_core Qt6::Widgets Qt6::Network)
 
 if(MSVC)
     target_compile_options(TaskManagerOG PRIVATE /W4 /permissive-)

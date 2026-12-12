@@ -189,8 +189,11 @@ Every package has a SHA-256 checksum in `SHA256SUMS.txt`. The Windows installers
 self-signed with the included certificate; macOS is ad-hoc signed and **not notarized**;
 the Linux checksums and `latest.json` are signed with the included release key. These
 signatures establish integrity against the published keys, not identity against a public
-certificate authority. The app does not auto-update yet; `latest.json` is the signed
-manifest for future updater wiring.
+certificate authority. The app checks for updates on startup (toggle in Settings,
+or any time from the app menu): it downloads the platform asset from the release,
+verifies its SHA-256 against `latest.json`, and installs it — silently via the
+setup EXE on Windows; macOS and Linux open the downloaded package for the OS
+installer to finish.
 
 ## Development workflow — 100x is mandatory
 

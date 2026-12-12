@@ -11,6 +11,7 @@
 #include "core/smc.h"
 #include "core/process_actions.h"
 #include "core/startup_actions.h"
+#include "core/updater.h"
 #include <QDir>
 #include <QStandardPaths>
 #ifdef Q_OS_WIN
@@ -2227,6 +2228,61 @@ void testLiveSampler()
     CHECK(afterReset.cpuPercent.state == tmog::Availability::Pending);
 }
 
+void testUpdaterCore()
+{
+    using namespace tmog;
+    const QByteArray good =
+        R"({"schema":1,"kind":"release-manifest","product":"TaskManagerOG by Don PELY",)"
+        R"("version":"0.3.2","tag":"v0.3.2","channel":"prerelease",)"
+        R"("published_at":"2026-12-12T19:00:00Z","notes":"x","assets":[)"
+        R"({"name":"TaskManagerOG-0.3.2-windows-x64-portable.zip","size":10,)"
+        R"("sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)"
+        R"("url":"https://example.invalid/portable.zip"},)"
+        R"({"name":"TaskManagerOG-0.3.2-windows-x64-setup.exe","size":20,)"
+        R"("sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",)"
+        R"("url":"https://example.invalid/setup.exe"},)"
+        R"({"name":"TaskManagerOG-0.3.2-macos-universal.dmg","size":30,)"
+        R"("sha256":"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",)"
+        R"("url":"https://example.invalid/app.dmg"}]})";
+    const auto manifest = parseUpdateManifest(good);
+    CHECK(manifest.has_value());
+    if (manifest) {
+        CHECK(manifest->version == QStringLiteral("0.3.2"));
+        CHECK(manifest->tag == QStringLiteral("v0.3.2"));
+        CHECK(manifest->assets.size() == 3);
+        const auto win = chooseUpdateAsset(*manifest, QStringLiteral("windows"));
+        CHECK(win.has_value());
+        CHECK(win->name.endsWith(QStringLiteral("-windows-x64-setup.exe")));
+        const auto mac = chooseUpdateAsset(*manifest, QStringLiteral("macos"));
+        CHECK(mac.has_value() && mac->name.endsWith(QStringLiteral(".dmg")));
+        CHECK(!chooseUpdateAsset(*manifest, QStringLiteral("linux")).has_value());
+        CHECK(!chooseUpdateAsset(*manifest, QStringLiteral("solaris")).has_value());
+    }
+
+    CHECK(!parseUpdateManifest(QByteArrayLiteral("not json")).has_value());
+    QByteArray badSchema = good;
+    badSchema.replace(QByteArrayLiteral("\"schema\":1"), QByteArrayLiteral("\"schema\":2"));
+    CHECK(!parseUpdateManifest(badSchema).has_value());
+    QByteArray badProduct = good;
+    badProduct.replace(QByteArrayLiteral("TaskManagerOG by Don PELY"),
+                       QByteArrayLiteral("Other App"));
+    CHECK(!parseUpdateManifest(badProduct).has_value());
+    QByteArray badSha = good;
+    badSha.replace(QByteArrayLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+                   QByteArrayLiteral("bbbb"));
+    CHECK(!parseUpdateManifest(badSha).has_value());
+    CHECK(!parseUpdateManifest(QByteArrayLiteral("{\"schema\":1}")).has_value());
+
+    CHECK(compareVersions(QStringLiteral("0.3.2"), QStringLiteral("0.3.1")) > 0);
+    CHECK(compareVersions(QStringLiteral("0.3.1"), QStringLiteral("0.3.2")) < 0);
+    CHECK(compareVersions(QStringLiteral("0.10.0"), QStringLiteral("0.9.9")) > 0);
+    CHECK(compareVersions(QStringLiteral("v1.0"), QStringLiteral("1.0.0")) == 0);
+    CHECK(compareVersions(QStringLiteral("1.2"), QStringLiteral("1.2.0")) == 0);
+    CHECK(compareVersions(QStringLiteral("1.2.1"), QStringLiteral("1.2")) > 0);
+    CHECK(compareVersions(QStringLiteral("0.3.1"), QStringLiteral("0.3.1")) == 0);
+    CHECK(!updatePlatformKey().isEmpty());
+}
+
 void testNavPitchFit()
 {
     using namespace tmog::ui;
@@ -2358,6 +2414,7 @@ int main(int argc, char **argv)
     testFlightRecorder();
     testTraceExport();
     testNavPitchFit();
+    testUpdaterCore();
     testSummaryBandFit();
     testLiveSampler();
 
