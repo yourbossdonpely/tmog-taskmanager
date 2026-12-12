@@ -1,0 +1,16 @@
+ts	id	event	commit	hash	note	result
+2026-12-12T15:48:47Z	nav-pitch-fit	add	e1efa08	9ea5ee388826ff74	navDestinationPitch plus navHeaderPitch keep all 15 destinations and 5 group headers within the available rail height, pitch within the scaled 28..54 band whenever the hard floor fits	unchecked
+2026-12-12T15:48:47Z	band-allocator	add	e1efa08	8fa38ea8b5c8abcd	assignBandHeights sums to budget with each band at least its minimum when budget covers the minimums, and returns the minimums exactly when it cannot	unchecked
+2026-12-12T15:48:47Z	nav-pitch-fit	run	e1efa08	9ea5ee388826ff74	exit 1, 0.1 s	broken
+2026-12-12T15:48:47Z	band-allocator	run	e1efa08	8fa38ea8b5c8abcd	exit 1, 0.1 s	broken
+2026-12-12T15:49:07Z	nav-pitch-fit	amend	e1efa08	9ea5ee388826ff74	was {"property":"navDestinationPitch plus navHeaderPitch keep all 15 destinations and 5 group headers within the available rail height, pitch within the scaled 28..54 band whenever the hard floor fits","covers":"src/ui/nav_delegate.h","command":"build/Release/tmog_tests.exe","level":"sampled"} evidence: relative path with slashes does not execute under cmd on Windows	unchecked
+2026-12-12T15:49:07Z	band-allocator	amend	e1efa08	8fa38ea8b5c8abcd	was {"property":"assignBandHeights sums to budget with each band at least its minimum when budget covers the minimums, and returns the minimums exactly when it cannot","covers":"src/ui/summary_page.h","command":"build/Release/tmog_tests.exe","level":"sampled"} evidence: relative path with slashes does not execute under cmd on Windows	unchecked
+2026-12-12T15:49:07Z	nav-pitch-fit	run	e1efa08	9ea5ee388826ff74	exit 0, 29.5 s	holds
+2026-12-12T15:49:37Z	band-allocator	run	e1efa08	8fa38ea8b5c8abcd	exit 0, 29.4 s	holds
+2026-12-12T15:53:57Z	nav-pitch-fit	run	e1efa08	9ea5ee388826ff74	exit 0, 29.4 s	holds
+2026-12-12T15:54:27Z	band-allocator	run	e1efa08	8fa38ea8b5c8abcd	exit 0, 29.4 s	holds
+2026-12-12T15:55:33Z	nav-pitch-fit	amend	e1efa08	9ea5ee388826ff74	was {"property":"navDestinationPitch plus navHeaderPitch keep all 15 destinations and 5 group headers within the available rail height, pitch within the scaled 28..54 band whenever the hard floor fits","covers":"src/ui/nav_delegate.h","command":"C:/dev/appbuilddev/taskmanagerog/build/Release/tmog_tests.exe","level":"sampled"} evidence: absolute path ties the ledger to this machine; relative backslash path tested instead	unchecked
+2026-12-12T15:55:34Z	nav-pitch-fit	run	e1efa08	9ea5ee388826ff74	exit 0, 29.4 s	holds
+2026-12-12T15:56:30Z	band-allocator	amend	e1efa08	8fa38ea8b5c8abcd	was {"property":"assignBandHeights sums to budget with each band at least its minimum when budget covers the minimums, and returns the minimums exactly when it cannot","covers":"src/ui/summary_page.h","command":"C:/dev/appbuilddev/taskmanagerog/build/Release/tmog_tests.exe","level":"sampled"} evidence: absolute path ties the ledger to this machine; relative backslash path tested instead	unchecked
+2026-12-12T15:56:31Z	nav-pitch-fit	run	e1efa08	9ea5ee388826ff74	exit 0, 29.4 s	holds
+2026-12-12T15:57:00Z	band-allocator	run	e1efa08	8fa38ea8b5c8abcd	exit 0, 29.4 s	holds

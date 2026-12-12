@@ -1,0 +1,4 @@
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2210: navDestinationPitch(1400, 15, 5, 100) == 54
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2213: navDestinationPitch(973, 15, 5, 100) == 54
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2234: navDestinationPitch(500, 0, 0, 100) == 54
+3 check(s) failed

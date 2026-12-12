@@ -1,0 +1,4 @@
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2248: assigned[0] + assigned[1] + assigned[2] + assigned[3] == 984
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2259: assigned[0] + assigned[1] + assigned[2] + assigned[3] == 628
+FAIL C:\dev\appbuilddev\taskmanagerog\tests\test_main.cpp:2266: assigned[0] + assigned[1] + assigned[2] + assigned[3] == 588
+3 check(s) failed

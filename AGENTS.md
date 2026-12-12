@@ -7,7 +7,9 @@
   its own work in writing (see `.100x/solo/` challenge files). Reports must say
   nobody else looked.
 - Before calling a change done: build (`cmake --build build --config Release`),
-  run `tmog_tests`, run `--smoke-gui`, and screenshot affected pages at
+  run `tmog_tests` (needs the Qt `bin` folder on PATH, e.g. `.tools/Qt/6.12.1/msvc2022_64/bin`
+  on this machine; the verify ledger in `verify/` runs the same command),
+  run `--smoke-gui`, and screenshot affected pages at
   1800x1156, 1200x800 and 1200x760, checking for visible page/rail scrollbars
   and clipped text. Data tables may scroll internally; pages may not.
 - Never add `tools/100x-engineer-skill` or `.100x/` to CMake install rules,
