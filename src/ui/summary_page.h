@@ -12,6 +12,7 @@
 
 class QFrame;
 class QLabel;
+class QLayout;
 class QScrollArea;
 class QTableWidget;
 class QResizeEvent;
@@ -159,6 +160,7 @@ private:
     MetricsSnapshot m_snapshot;
     bool m_hasSnapshot = false;
     QScrollArea *m_scroll = nullptr;
+    QLayout *m_processTop = nullptr;
 };
 
 } // namespace tmog::ui
