@@ -56,7 +56,7 @@ void testSettingsRoundTrip(const QString &directory)
     const QString path = directory + QStringLiteral("/settings.json");
 
     tmog::Settings settings(path);
-    CHECK(settings.getString(QStringLiteral("appearance/theme")) == QStringLiteral("gold"));
+    CHECK(settings.getString(QStringLiteral("appearance/theme")) == QStringLiteral("glass"));
     CHECK(settings.getInt(QStringLiteral("appearance/text_scale")) == 100);
     CHECK(settings.getInt(QStringLiteral("sampling/refresh_ms")) == 1000);
     CHECK(settings.getBool(QStringLiteral("navigation/collapsed")) == false);
@@ -87,26 +87,35 @@ void testCorruptSettingsDoNotCrash(const QString &directory)
 
     tmog::Settings settings(path);
     CHECK(!settings.load());
-    CHECK(settings.getString(QStringLiteral("appearance/theme")) == QStringLiteral("gold"));
+    CHECK(settings.getString(QStringLiteral("appearance/theme")) == QStringLiteral("glass"));
 }
 
 void testThemes()
 {
     const auto &all = tmog::ui::themes();
-    CHECK(all.size() == 7);
-    CHECK(tmog::ui::themeIds().size() == 7);
-    CHECK(tmog::ui::themeNames().size() == 7);
-    CHECK(tmog::ui::themeById(QStringLiteral("missing")).id == QStringLiteral("gold"));
+    CHECK(all.size() == 8);
+    CHECK(tmog::ui::themeIds().size() == 8);
+    CHECK(tmog::ui::themeNames().size() == 8);
+    CHECK(tmog::ui::themes().front().id == QStringLiteral("glass"));
+    CHECK(tmog::ui::themeById(QStringLiteral("missing")).id == QStringLiteral("glass"));
 
     const QString sheet = tmog::ui::styleSheet(tmog::ui::themeById(QStringLiteral("dark")), 100);
-    CHECK(sheet.contains(QStringLiteral("#1e1e1e")));
+    CHECK(sheet.contains(QStringLiteral("qlineargradient")));
     CHECK(sheet.contains(QStringLiteral("14px")));
     CHECK(sheet.contains(QStringLiteral("#6f8fde")));
     CHECK(!sheet.contains(QStringLiteral("@surface")));
 
     const QString large = tmog::ui::styleSheet(tmog::ui::themeById(QStringLiteral("clear")), 200);
-    CHECK(large.contains(QStringLiteral("72px")));
-    CHECK(tmog::ui::themeById(QStringLiteral("clear")).id == QStringLiteral("gold"));
+    CHECK(large.contains(QStringLiteral("56px")));
+    CHECK(tmog::ui::themeById(QStringLiteral("clear")).id == QStringLiteral("glass"));
+
+    const auto &glass = tmog::ui::themeById(QStringLiteral("glass"));
+    CHECK(glass.dark == false);
+    CHECK(glass.text.name() == QStringLiteral("#1d1d1f"));
+    CHECK(glass.accent.name() == QStringLiteral("#0a84ff"));
+    const QString glassSheet = tmog::ui::styleSheet(glass, 100);
+    CHECK(glassSheet.contains(QStringLiteral("qlineargradient")));
+    CHECK(glassSheet.contains(QStringLiteral("border-radius: 18px")));
 }
 
 void testIdentity()

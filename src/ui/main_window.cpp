@@ -100,7 +100,7 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
     buildMenus();
     buildStatusBar();
 
-    m_themeId = m_settings.getString(QStringLiteral("appearance/theme"), QStringLiteral("gold"));
+    m_themeId = m_settings.getString(QStringLiteral("appearance/theme"), QStringLiteral("glass"));
     m_textScale = qBound(100, m_settings.getInt(QStringLiteral("appearance/text_scale"), 100), 200);
     applyAppearance(m_themeId, m_textScale);
 
@@ -193,8 +193,8 @@ void MainWindow::buildSidebar()
 {
     auto *central = new QWidget(this);
     auto *layout = new QHBoxLayout(central);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setSpacing(10);
 
     auto *sidebar = new QWidget(central);
     sidebar->setObjectName(QStringLiteral("Sidebar"));
@@ -302,7 +302,7 @@ void MainWindow::buildSidebar()
     auto *right = new QWidget(central);
     auto *rightLayout = new QVBoxLayout(right);
     rightLayout->setContentsMargins(0, 0, 0, 0);
-    rightLayout->setSpacing(0);
+    rightLayout->setSpacing(10);
 
     buildPageHeader();
     rightLayout->addWidget(m_pageHeader);
@@ -318,11 +318,43 @@ void MainWindow::buildPageHeader()
 {
     m_pageHeader = new QWidget(this);
     m_pageHeader->setObjectName(QStringLiteral("PageHeader"));
-    m_pageHeader->setFixedHeight(94);
+    m_pageHeader->setFixedHeight(64);
 
     auto *layout = new QHBoxLayout(m_pageHeader);
-    layout->setContentsMargins(38, 0, 22, 0);
-    layout->setSpacing(26);
+    layout->setContentsMargins(16, 0, 16, 0);
+    layout->setSpacing(12);
+
+#ifndef Q_OS_MACOS
+    // macOS-style traffic lights; native buttons own this corner on macOS.
+    const auto trafficLight = [this](const QString &color, const QString &hover, const QString &tip) {
+        auto *button = new QPushButton(m_pageHeader);
+        button->setFixedSize(12, 12);
+        button->setToolTip(tip);
+        button->setStyleSheet(QStringLiteral("QPushButton{background:%1;border:1px solid rgba(0,0,0,0.14);border-radius:6px} "
+                                             "QPushButton:hover{background:%2}")
+                                  .arg(color, hover));
+        return button;
+    };
+    auto *red = trafficLight(QStringLiteral("#ff5f57"), QStringLiteral("#ff3b30"),
+                             QStringLiteral("Close"));
+    connect(red, &QPushButton::clicked, this, &QWidget::close);
+    auto *yellow = trafficLight(QStringLiteral("#febc2e"), QStringLiteral("#ffcc00"),
+                                QStringLiteral("Minimise"));
+    connect(yellow, &QPushButton::clicked, this, [this]() { showMinimized(); });
+    auto *green = trafficLight(QStringLiteral("#28c840"), QStringLiteral("#1fb935"),
+                               QStringLiteral("Maximise"));
+    connect(green, &QPushButton::clicked, this, [this]() {
+        if (isMaximized()) {
+            showNormal();
+        } else {
+            showMaximized();
+        }
+    });
+    layout->addWidget(red, 0, Qt::AlignVCenter);
+    layout->addWidget(yellow, 0, Qt::AlignVCenter);
+    layout->addWidget(green, 0, Qt::AlignVCenter);
+    layout->addSpacing(8);
+#endif
 
     m_pageIcon = new LineIcon(QStringLiteral("summary"), m_pageHeader);
     m_pageIcon->setIconSize(22);
@@ -856,7 +888,7 @@ void MainWindow::applyAppearance(const QString &themeId, int textScalePercent)
                                                         : Qt::ScrollBarAlwaysOff);
     }
     if (m_pageHeader) {
-        m_pageHeader->setFixedHeight(94 * m_textScale / 100);
+        m_pageHeader->setFixedHeight(64 * m_textScale / 100);
     }
     if (m_statusLeft) {
         if (m_hasSnapshot) {

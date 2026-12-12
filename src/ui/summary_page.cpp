@@ -568,7 +568,7 @@ void SummaryPage::styleMini(MiniCard &card)
     border.setAlphaF(m_theme.dark ? 0.30 : 0.22);
     card.frame->setStyleSheet(
         QStringLiteral("QFrame#Card { background: rgba(%1,%2,%3,%4); border: 1px solid "
-                       "rgba(%5,%6,%7,%8); border-radius: 8px; }")
+                       "rgba(%5,%6,%7,%8); border-radius: 18px; }")
             .arg(tint.red())
             .arg(tint.green())
             .arg(tint.blue())

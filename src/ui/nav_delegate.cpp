@@ -116,7 +116,7 @@ void NavDelegate::paint(QPainter *painter,
     }
 
     const QRectF row = QRectF(option.rect).adjusted(10.0, 1.0, -16.0, -1.0);
-    const qreal radius = 8.0;
+    const qreal radius = 12.0;
     if (selected) {
         // Gold selector with a sheen sweeping right to left every 2 seconds.
         m_selectedRect = row.toRect();

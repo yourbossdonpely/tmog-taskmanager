@@ -309,7 +309,7 @@ void PerformancePage::styleRow(Subsystem subsystem)
     row.frame->setStyleSheet(
         QStringLiteral("QFrame#SubsystemRow { background: rgba(%1,%2,%3,%4); "
                        "border: 1px solid rgba(%5,%6,%7,%8); "
-                       "border-radius: 7px; } "
+                       "border-radius: 14px; } "
                        "QFrame#SubsystemRow:hover { background: rgba(%1,%2,%3,%10); }")
             .arg(tint.red())
             .arg(tint.green())

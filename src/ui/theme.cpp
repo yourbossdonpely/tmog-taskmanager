@@ -17,7 +17,7 @@ ThemeTokens makeDark(const QString &id, const QString &name, const QColor &accen
         .surface = QColor("#1e1e1e"),
         .panel = QColor("#1e1e1e"),
         .panelRaised = QColor("#262724"),
-        .line = QColor("#3a3b37"),
+        .line = QColor("#454952"),
         .text = QColor("#ecece7"),
         .textMuted = QColor("#a3a39c"),
         .accent = accent,
@@ -29,6 +29,32 @@ ThemeTokens makeDark(const QString &id, const QString &name, const QColor &accen
         .thermal = QColor("#ff9d5c"),
         .gpu = QColor("#7fa7ff"),
         .danger = QColor("#ff6b6b"),
+    };
+}
+
+// Light frosted glass (NetMonitor design language): translucent panel over a
+// soft gradient, white cards, macOS semantic colors.
+ThemeTokens makeGlass()
+{
+    return ThemeTokens{
+        .id = QStringLiteral("glass"),
+        .name = QStringLiteral("Glass"),
+        .dark = false,
+        .surface = QColor("#ededf2"),
+        .panel = QColor("#f2f2f5"),
+        .panelRaised = QColor("#ffffff"),
+        .line = QColor("#d9d9e1"),
+        .text = QColor("#1d1d1f"),
+        .textMuted = QColor("#55555c"),
+        .accent = QColor("#0a84ff"),
+        .cpu = QColor("#0a84ff"),
+        .memory = QColor("#8a5cf6"),
+        .disk = QColor("#178a4c"),
+        .network = QColor("#0066cc"),
+        .energy = QColor("#c77700"),
+        .thermal = QColor("#d95d00"),
+        .gpu = QColor("#5e5ce6"),
+        .danger = QColor("#d70015"),
     };
 }
 
@@ -83,9 +109,10 @@ QString mixHex(const QColor &from, const QColor &to, double amount)
 
 } // namespace
 
-const std::array<ThemeTokens, 7> &themes()
+const std::array<ThemeTokens, 8> &themes()
 {
-    static const std::array<ThemeTokens, 7> value{
+    static const std::array<ThemeTokens, 8> value{
+        makeGlass(),
         makeDark(QStringLiteral("gold"), QStringLiteral("Gold"), QColor("#eab308")),
         makeDark(QStringLiteral("dark"), QStringLiteral("Dark"), QColor("#6f8fde")),
         makeLight(),
@@ -130,7 +157,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     const int body = scaled(15, textScalePercent);
     const int small = scaled(13, textScalePercent);
     const int tiny = scaled(11, textScalePercent);
-    const int heading = scaled(36, textScalePercent);
+    const int heading = scaled(28, textScalePercent);
     const int subheading = scaled(22, textScalePercent);
     const int detailHeading = scaled(26, textScalePercent);
     const int brand = scaled(30, textScalePercent);
@@ -145,6 +172,23 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     const QString accentSofter = rgba(theme.accent, theme.dark ? 0.22 : 0.16);
     const QString thumb = mixHex(theme.line, theme.textMuted, theme.dark ? 0.45 : 0.25);
     const QString card = theme.panelRaised.name();
+    // Frosted-glass material derived per theme: diagonal window sheen,
+    // translucent card gradient (lighter at the top, like the reference
+    // inset highlight), hairline edges and glass control fills.
+    const QString winGrad = QStringLiteral("qlineargradient(x1:0, y1:0, x2:0.75, y2:1, stop:0 %1, stop:1 %2)")
+                                .arg(theme.dark ? theme.surface.lighter(118).name()
+                                                : theme.surface.lighter(105).name(),
+                                     theme.dark ? theme.surface.darker(112).name()
+                                                : theme.surface.darker(104).name());
+    const QString cardGrad = theme.dark
+        ? QStringLiteral("qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,0.11), stop:1 rgba(255,255,255,0.05))")
+        : QStringLiteral("qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,0.92), stop:1 rgba(255,255,255,0.62))");
+    const QString sidebarFill = theme.dark ? QStringLiteral("rgba(255,255,255,0.06)")
+                                           : QStringLiteral("rgba(255,255,255,0.48)");
+    const QString inputFill = theme.dark ? QStringLiteral("rgba(255,255,255,0.08)")
+                                         : QStringLiteral("rgba(255,255,255,0.78)");
+    const QString hairline = theme.dark ? QStringLiteral("rgba(255,255,255,0.14)")
+                                        : QStringLiteral("rgba(0,0,0,0.08)");
 
     QString sheet = QStringLiteral(R"(
         QWidget {
@@ -161,18 +205,19 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             font-weight: 400;
         }
         QMainWindow, QDialog {
-            background: @surface;
+            background: @winGrad;
         }
         QToolTip {
             background: @panelRaised;
             color: @text;
-            border: 1px solid @line;
+            border: 1px solid @hairline;
+            border-radius: 8px;
             padding: 6px 8px;
         }
         QMenuBar {
-            background: @panel;
+            background: transparent;
             color: @textMuted;
-            border-bottom: 1px solid @line;
+            border-bottom: none;
             padding: 2px 6px;
         }
         QMenuBar::item {
@@ -187,7 +232,8 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         QMenu {
             background: @panelRaised;
             color: @text;
-            border: 1px solid @line;
+            border: 1px solid @hairline;
+            border-radius: 12px;
             padding: 6px;
         }
         QMenu::item {
@@ -198,8 +244,9 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             background: @selection;
         }
         #Sidebar {
-            background: @panel;
-            border-right: 1px solid @line;
+            background: @sidebarFill;
+            border: 1px solid @hairline;
+            border-radius: 24px;
         }
         #BrandBlock {
             background: transparent;
@@ -231,8 +278,8 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             padding: 0;
         }
         #SidebarFooter {
-            background: @panel;
-            border-top: 1px solid @line;
+            background: transparent;
+            border-top: 1px solid @hairline;
         }
         QPushButton#FooterButton {
             background: transparent;
@@ -241,7 +288,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             text-align: left;
             padding: 0 14px;
             min-height: 44px;
-            border-radius: 6px;
+            border-radius: 12px;
         }
         QPushButton#FooterButton:hover {
             background: @hover;
@@ -251,22 +298,22 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             background: @selection;
         }
         QToolButton#HeaderMenuButton {
-            background: transparent;
-            border: 1px solid transparent;
-            border-radius: 6px;
+            background: @inputFill;
+            border: 1px solid @hairline;
+            border-radius: 14px;
         }
         QToolButton#HeaderMenuButton:hover {
             background: @hover;
             border-color: @line;
         }
         #PageHeader {
-            background: @surface;
+            background: transparent;
         }
         #PageTitle {
             color: @text;
             font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: @headingpx;
-            font-weight: 400;
+            font-weight: 600;
         }
         #DetailTitle {
             color: @text;
@@ -281,26 +328,26 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         #StatusPill {
             background: transparent;
             border: 1px solid @line;
-            border-radius: 9px;
+            border-radius: 999px;
             color: @textMuted;
             font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
             font-size: @tinypx;
             padding: 4px 9px;
         }
         #Card, #FeatureCard, #ModuleHero {
-            background: @card;
-            border: 1px solid @line;
-            border-radius: 8px;
+            background: @cardGrad;
+            border: 1px solid @hairline;
+            border-radius: 18px;
         }
         #ModuleIconTile {
-            background: @surface;
-            border: 1px solid @line;
-            border-radius: 10px;
+            background: @cardGrad;
+            border: 1px solid @hairline;
+            border-radius: 14px;
         }
         #SnapshotPanel {
-            background: @surface;
-            border: 1px solid @line;
-            border-radius: 7px;
+            background: @cardGrad;
+            border: 1px solid @hairline;
+            border-radius: 16px;
         }
         #ModuleBadge {
             font-family: "Cascadia Mono", "SF Mono", "JetBrains Mono", "IBM Plex Mono", Consolas, monospace;
@@ -366,9 +413,9 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             font-size: @tinypx;
         }
         #EmptyState {
-            background: @card;
+            background: @cardGrad;
             border: 1px dashed @line;
-            border-radius: 8px;
+            border-radius: 18px;
         }
         #EmptyTitle {
             color: @text;
@@ -383,9 +430,9 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             background: transparent;
         }
         QStatusBar {
-            background: @panel;
+            background: transparent;
             color: @textMuted;
-            border-top: 1px solid @line;
+            border-top: none;
             font-size: @smallpx;
         }
         QStatusBar::item {
@@ -397,10 +444,10 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             font-size: @smallpx;
         }
         QLineEdit, QComboBox {
-            background: @panelRaised;
+            background: @inputFill;
             color: @text;
-            border: 1px solid @line;
-            border-radius: 6px;
+            border: 1px solid @hairline;
+            border-radius: 10px;
             padding: 8px 12px;
             selection-background-color: @accent;
         }
@@ -414,10 +461,10 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             selection-background-color: @selection;
         }
         QPushButton {
-            background: @panelRaised;
+            background: @inputFill;
             color: @text;
-            border: 1px solid @line;
-            border-radius: 6px;
+            border: 1px solid @hairline;
+            border-radius: 12px;
             padding: 8px 16px;
             font-weight: 600;
         }
@@ -439,7 +486,7 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
             background: transparent;
             border: 1px solid @line;
             color: @text;
-            border-radius: 6px;
+            border-radius: 12px;
             padding: 8px 16px;
             font-weight: 600;
         }
@@ -474,6 +521,12 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         }
         QTableWidget#ProcessTable::item:selected {
             background: @selection;
+        }
+        QTreeWidget, QTableWidget {
+            background: transparent;
+            color: @text;
+            border: none;
+            outline: 0;
         }
         QHeaderView::section {
             background: transparent;
@@ -544,6 +597,11 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
     sheet.replace(QStringLiteral("@accentSofter"), accentSofter);
     sheet.replace(QStringLiteral("@thumb"), thumb);
     sheet.replace(QStringLiteral("@card"), card);
+    sheet.replace(QStringLiteral("@winGrad"), winGrad);
+    sheet.replace(QStringLiteral("@cardGrad"), cardGrad);
+    sheet.replace(QStringLiteral("@sidebarFill"), sidebarFill);
+    sheet.replace(QStringLiteral("@inputFill"), inputFill);
+    sheet.replace(QStringLiteral("@hairline"), hairline);
     sheet.replace(QStringLiteral("@bodypx"), QStringLiteral("%1px").arg(body));
     sheet.replace(QStringLiteral("@smallpx"), QStringLiteral("%1px").arg(small));
     sheet.replace(QStringLiteral("@tinypx"), QStringLiteral("%1px").arg(tiny));
