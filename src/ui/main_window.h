@@ -9,6 +9,8 @@
 
 class QAction;
 class QActionGroup;
+class QCloseEvent;
+class QPaintEvent;
 class QResizeEvent;
 class QLabel;
 class QListWidget;
@@ -68,6 +70,9 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void fitNavigation();
@@ -127,6 +132,7 @@ private:
     int m_textScale = 100;
     int m_navPitch = -1;
     int m_navHeaderPitch = -1;
+    bool m_edgeCursor = false;
     int m_refreshMs = 1000;
     bool m_hasSnapshot = false;
 };

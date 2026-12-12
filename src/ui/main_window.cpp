@@ -43,7 +43,12 @@
 #include <QPoint>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QCloseEvent>
+#include <QLinearGradient>
+#include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QResizeEvent>
 #include <QStatusBar>
@@ -52,6 +57,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWindow>
 
 namespace tmog::ui {
 
@@ -94,6 +100,15 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
     resize(1800, 1156);
     setMinimumSize(1200, 760);
 
+#ifdef Q_OS_WIN
+    // Frameless like the macOS reference: our traffic lights own the corner
+    // buttons, paintEvent draws the rounded panel, the header drags the
+    // window and the edges resize it (eventFilter).
+    setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
+    setAttribute(Qt::WA_TranslucentBackground);
+    qApp->installEventFilter(this);
+#endif
+
     buildDestinations();
     buildSidebar();
     buildPages();
@@ -121,6 +136,11 @@ MainWindow::MainWindow(Settings &settings, QWidget *parent)
         }
     }
     navigateTo(index);
+
+    const QString savedGeometry = m_settings.getString(QStringLiteral("window/geometry"));
+    if (!savedGeometry.isEmpty()) {
+        restoreGeometry(QByteArray::fromBase64(savedGeometry.toLatin1()));
+    }
 }
 
 void MainWindow::buildDestinations()
@@ -400,6 +420,7 @@ void MainWindow::buildPageHeader()
     connect(m_menuButton, &QToolButton::clicked, this, &MainWindow::showAppMenu);
     layout->addWidget(m_menuButton, 0, Qt::AlignVCenter);
 #endif
+    m_pageHeader->installEventFilter(this);
 }
 
 void MainWindow::showAppMenu()
@@ -566,6 +587,8 @@ void MainWindow::buildStatusBar()
     statusBar()->addWidget(m_versionLabel, 0);
     statusBar()->addWidget(m_statusDot, 0);
     statusBar()->addWidget(m_statusLeft, 1);
+    // The bottom stats strip stays hidden; providers report in-page instead.
+    statusBar()->hide();
 }
 
 void MainWindow::sampleNow()
@@ -746,6 +769,110 @@ void MainWindow::showAbout()
                        "Not affiliated with Dave Plummer or Plummers' Software LLC."));
     box.setStandardButtons(QMessageBox::Ok);
     box.exec();
+}
+
+void MainWindow::paintEvent(QPaintEvent *event)
+{
+    QMainWindow::paintEvent(event);
+#ifdef Q_OS_WIN
+    // Rounded window panel over the translucent frame; children paint after.
+    const ThemeTokens &theme = themeById(m_themeId);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF rect = QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    const qreal radius = isMaximized() ? 0.0 : 18.0;
+    QPainterPath rounded;
+    rounded.addRoundedRect(rect, radius, radius);
+    QLinearGradient grad(QPointF(rect.left(), rect.top()),
+                         QPointF(rect.left() + rect.width() * 0.75, rect.bottom()));
+    grad.setColorAt(0.0, theme.dark ? theme.surface.lighter(118) : theme.surface.lighter(105));
+    grad.setColorAt(1.0, theme.dark ? theme.surface.darker(112) : theme.surface.darker(104));
+    painter.fillPath(rounded, grad);
+    const QColor edge = theme.dark ? QColor(255, 255, 255, 36) : QColor(0, 0, 0, 24);
+    painter.setPen(QPen(edge, 1.0));
+    painter.setBrush(Qt::NoBrush);
+    painter.strokePath(rounded, QPen(edge, 1.0));
+#endif
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    m_settings.set(QStringLiteral("window/geometry"),
+                   QString::fromLatin1(saveGeometry().toBase64()));
+    m_settings.save();
+    QMainWindow::closeEvent(event);
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+#ifdef Q_OS_WIN
+    if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove)
+        && !isMaximized()) {
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (widget != nullptr && widget->window() == this) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            const QPoint pos = mouse->globalPosition().toPoint();
+            const QRect frame = frameGeometry();
+            Qt::Edges edges;
+            if (pos.x() - frame.left() < 8) {
+                edges |= Qt::LeftEdge;
+            }
+            if (frame.right() - pos.x() < 8) {
+                edges |= Qt::RightEdge;
+            }
+            if (pos.y() - frame.top() < 8) {
+                edges |= Qt::TopEdge;
+            }
+            if (frame.bottom() - pos.y() < 8) {
+                edges |= Qt::BottomEdge;
+            }
+            if (event->type() == QEvent::MouseButtonPress
+                && mouse->button() == Qt::LeftButton && edges != Qt::Edges()
+                && windowHandle() != nullptr) {
+                windowHandle()->startSystemResize(edges);
+                m_edgeCursor = false;
+                return true;
+            }
+            if (event->type() == QEvent::MouseMove && mouse->buttons() == Qt::NoButton) {
+                if (edges != Qt::Edges()) {
+                    Qt::CursorShape shape = Qt::SizeHorCursor;
+                    if (edges.testFlag(Qt::TopEdge) || edges.testFlag(Qt::BottomEdge)) {
+                        shape = (edges.testFlag(Qt::LeftEdge) == edges.testFlag(Qt::RightEdge))
+                            ? Qt::SizeVerCursor
+                            : (edges.testFlag(Qt::TopEdge) != edges.testFlag(Qt::LeftEdge)
+                                   ? Qt::SizeBDiagCursor
+                                   : Qt::SizeFDiagCursor);
+                    }
+                    setCursor(shape);
+                    m_edgeCursor = true;
+                } else if (m_edgeCursor) {
+                    unsetCursor();
+                    m_edgeCursor = false;
+                }
+            }
+        }
+    }
+#endif
+    if (m_pageHeader != nullptr) {
+        if (auto *widget = qobject_cast<QWidget *>(watched);
+            widget == m_pageHeader && widget != nullptr) {
+            if (event->type() == QEvent::MouseButtonPress
+                && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton
+                && windowHandle() != nullptr) {
+                windowHandle()->startSystemMove();
+                return true;
+            }
+            if (event->type() == QEvent::MouseButtonDblClick) {
+                if (isMaximized()) {
+                    showNormal();
+                } else {
+                    showMaximized();
+                }
+                return true;
+            }
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)

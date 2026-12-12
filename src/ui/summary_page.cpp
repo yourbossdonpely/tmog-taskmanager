@@ -42,7 +42,9 @@ QFont fittedFont(QFont base, const QString &text, int width)
 
 int processRowHeight(const QTableWidget *table)
 {
-    return table->fontMetrics().height() + 8;
+    // Clamped: fontMetrics at construction time (pre-stylesheet) can report a
+    // stale, oversized line height that would dwarf the rows.
+    return qBound(24, table->fontMetrics().height() + 6, 34);
 }
 
 } // namespace
@@ -379,6 +381,7 @@ SummaryPage::SummaryPage(QWidget *parent)
     m_processTotal = label(QStringLiteral("— total"), "MetricDetail", processCard);
     processTop->addWidget(m_processTotal, 0, Qt::AlignTop);
     processLayout->addLayout(processTop);
+    m_processTop = processTop;
 
     m_processTable = new QTableWidget(processCard);
     m_processTable->setObjectName(QStringLiteral("ProcessTable"));
@@ -405,6 +408,10 @@ SummaryPage::SummaryPage(QWidget *parent)
     // scrolls inside its card so many more processes can be shown.
     m_processTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_processTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // With 30 fixed-height rows the table's size hint outgrows the card;
+    // Ignored lets the card layout always hand it the full remaining height.
+    m_processTable->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+    m_processTable->setMinimumHeight(0);
     m_cpuDelegate = new PercentBarDelegate(m_processTable);
     m_cpuDelegate->setAccent(m_theme.cpu);
     m_processTable->setItemDelegateForColumn(2, m_cpuDelegate);
@@ -813,6 +820,7 @@ void SummaryPage::refreshProcessTable()
         return a.pid < b.pid;
     });
     const int shown = qMin(30, rows.size());
+    m_processTable->verticalHeader()->setDefaultSectionSize(processRowHeight(m_processTable));
     double maxCpu = 0.0;
     for (int i = 0; i < shown; ++i) {
         maxCpu = std::max(maxCpu, rows.at(i).cpu);
@@ -881,6 +889,12 @@ void SummaryPage::layoutBands()
 
     for (QFrame *card : m_topBand) {
         card->setFixedHeight(assigned[0]);
+    }
+    if (m_processTable && m_processTop) {
+        // The table fills whatever the fixed card leaves below its titles;
+        // its own 30-row hint would otherwise shrink it in the layout.
+        const int titles = m_processTop->sizeHint().height() + 34;
+        m_processTable->setFixedHeight(qMax(90, assigned[0] - titles));
     }
     m_memoryBand->setFixedHeight(assigned[1]);
     m_storageCard.frame->setFixedHeight(assigned[2]);

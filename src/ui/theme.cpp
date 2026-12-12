@@ -205,7 +205,10 @@ QString styleSheet(const ThemeTokens &theme, int textScalePercent)
         QTableWidget::item, QListWidget::item {
             font-weight: 400;
         }
-        QMainWindow, QDialog {
+        QMainWindow {
+            background: transparent;
+        }
+        QDialog {
             background: @winGrad;
         }
         QToolTip {
